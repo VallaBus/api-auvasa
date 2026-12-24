@@ -1,0 +1,16 @@
+# Overlay for the existing API Compose service. The network must already exist.
+services:
+  apivallabus:
+    environment:
+      BUSCYL_GTFS_ENABLED: "${BUSCYL_GTFS_ENABLED:-false}"
+      BUSCYL_GTFS_BASE_URL: "${BUSCYL_GTFS_BASE_URL:-}"
+      BUSCYL_GTFS_FEEDS: "${BUSCYL_GTFS_FEEDS:-}"
+      BUSCYL_GTFS_RT_ENABLED: "${BUSCYL_GTFS_RT_ENABLED:-true}"
+    networks:
+      - default
+      - buscyl_shared
+
+networks:
+  buscyl_shared:
+    external: true
+    name: "${BUSCYL_NETWORK:?Set the existing shared network name}"

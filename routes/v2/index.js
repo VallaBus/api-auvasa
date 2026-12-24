@@ -51,12 +51,12 @@ const dateSchema = Joi.string()
 
 // Esquema para tripID
 const tripIdSchema = Joi.string()
-  .regex(/^[a-zA-Z0-9:_-]+$/)
+  .regex(/^[a-zA-Z0-9:@_-]+$/)
   .required()
   .messages({
     'string.base': 'El tripID debe ser una cadena de texto.',
     'string.pattern.base':
-      'El tripID solo puede contener caracteres alfanuméricos, dos puntos (:), guiones medios (-) y barras bajas (_).',
+      'El tripID solo puede contener caracteres alfanuméricos, dos puntos (:), arrobas (@), guiones medios (-) y barras bajas (_).',
     'any.required': 'El tripID es un campo obligatorio.',
   });
 

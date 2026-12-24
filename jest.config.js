@@ -7,6 +7,10 @@ module.exports = {
     '!node_modules/**'
   ],
   testMatch: [
+    '**/tests/buscyl-config.test.js',
+    '**/tests/buscyl-http.test.js',
+    '**/tests/route-colors.test.js',
+    '**/tests/trip-id-routes.test.js',
     '**/tests/demand.test.js',
     '**/tests/realtime-follower.test.js',
     '**/tests/import-coordinator.test.js',

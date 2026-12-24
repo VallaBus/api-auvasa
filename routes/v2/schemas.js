@@ -73,7 +73,7 @@
  *         lineas:
  *           type: array
  *           items:
- *             type: string
+ *             $ref: '#/components/schemas/LineaConColor'
  *         ubicacion:
  *           type: object
  *           properties:
@@ -112,6 +112,25 @@
  *     RouteShortName:
  *       type: string
  *       example: 3
+ *     LineaConColor:
+ *       type: object
+ *       properties:
+ *         linea:
+ *           type: string
+ *         lineaId:
+ *           type: string
+ *         nombreLinea:
+ *           type: string
+ *         colorLinea:
+ *           type: string
+ *           nullable: true
+ *           description: Color de fondo RGB hexadecimal con #, o null si no está disponible.
+ *           example: '#188B6F'
+ *         colorTexto:
+ *           type: string
+ *           nullable: true
+ *           description: Color de texto RGB hexadecimal con #, o null si no está disponible.
+ *           example: '#000000'
  *     ParadaDetailsByLine:
  *       type: object
  *       properties:
@@ -125,7 +144,7 @@
  *         lineas:
  *           type: array
  *           items:
- *             type: string
+ *             $ref: '#/components/schemas/LineaConColor'
  *         ubicacion:
  *           type: object
  *           properties:
@@ -165,6 +184,10 @@
  *     ParadaDetailsByDate:
  *       type: object
  *       properties:
+ *         lineas:
+ *           type: array
+ *           items:
+ *             $ref: '#/components/schemas/LineaConColor'
  *         parada:
  *           type: object
  *           properties:
