@@ -4,8 +4,8 @@ const root = path.resolve(__dirname, '../../..');
 const config = require(path.join(root, 'lib/gtfs/config'));
 const external = config.agencies.filter(a => a.agency_key.startsWith('External:'));
 config.agencies = [{agency_key:'AUVASA', path:path.join(__dirname, 'feed.zip')}, ...external];
-require(path.join(root, 'lib/gtfs/helpers/import')).importGtfs = async () => {
+require(path.join(root, 'lib/gtfs/helpers/import')).importGtfs = async ({baselineOnly = false, coordinateSwap} = {}) => {
   const gtfs = await import('gtfs');
   const {importStaticWithExternal} = require(path.join(root, 'lib/gtfs/external-import'));
-  return await importStaticWithExternal(config, gtfs);
+  return await importStaticWithExternal(baselineOnly ? {...config, agencies:config.agencies.filter(a => !a.agency_key.startsWith('External:'))} : config, gtfs, coordinateSwap);
 };

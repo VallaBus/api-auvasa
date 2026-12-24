@@ -58,8 +58,11 @@ async function startApi(enabled, producerPort) {
 
 test('real API entry point isolates failed external feeds and preserves existing sources', async () => {
   const calls = [];
-  const producer = http.createServer((req,res) => {
+  let releaseDown;
+  const downReady = new Promise(resolve => { releaseDown = resolve; });
+  const producer = http.createServer(async (req,res) => {
     calls.push(req.url);
+    if (req.url === '/down.zip') { await downReady; res.writeHead(503); return res.end(); }
     if (['/a.zip','/b.zip'].includes(req.url)) {
       res.writeHead(200, {'content-type':'application/zip'});
       return res.end(req.url === '/b.zip' ? fs.readFileSync(path.join(fixture,'feed-b.zip')) : zip);
@@ -82,6 +85,17 @@ test('real API entry point isolates failed external feeds and preserves existing
     expect(calls).toEqual([]);
     await api.stop(); api = null;
     api = await startApi(true, port);
+    // The existing source is available even while an optional download is stalled.
+    response = await fetch('http://127.0.0.1:'+api.port+'/v2/parada/TESTSTOP1/A1/20261223');
+    body = await response.json();
+    expect(body.lineas.some(line => line.lineaId === 'R1')).toBe(true);
+    releaseDown();
+    for (let i=0; i<200; i++) {
+      const probe = await fetch('http://127.0.0.1:'+api.port+'/v2/parada/TESTSTOP1/B2/20261223');
+      const data = await probe.json();
+      if (data.lineas?.some(line => line.lineaId === 'EXT:b:R1') && calls.includes('/b.pb')) break;
+      await new Promise(resolve => setTimeout(resolve,100));
+    }
     response = await fetch('http://127.0.0.1:'+api.port+'/v2/parada/TESTSTOP1/A1/20261223');
     body = await response.json();
     expect(body.lineas).toEqual(expect.arrayContaining([
@@ -100,6 +114,7 @@ test('real API entry point isolates failed external feeds and preserves existing
       '/a.pb','/a-positions.pb','/b.pb','/b-positions.pb']));
     expect(calls).not.toContain('/bad.pb');
   } finally {
+    releaseDown();
     if (api) await api.stop();
     await close(producer);
   }
