@@ -1,0 +1,8 @@
+# Apply only when an authorized HTTP(S) outbound proxy is required.
+services:
+  apivallabus:
+    environment:
+      NODE_USE_ENV_PROXY: "1"
+      HTTP_PROXY: "${HTTP_PROXY:-}"
+      HTTPS_PROXY: "${HTTPS_PROXY:-}"
+      NO_PROXY: "${NO_PROXY:-localhost,127.0.0.1}"
