@@ -1,6 +1,7 @@
 const express = require('express');
 const routes = express.Router();
 const {
+  isAmbiguousTripId,
   getParada,
   getParadas,
   getAlerts,
@@ -59,6 +60,13 @@ const tripIdSchema = Joi.string()
       'El tripID solo puede contener caracteres alfanuméricos, dos puntos (:), arrobas (@), guiones medios (-) y barras bajas (_).',
     'any.required': 'El tripID es un campo obligatorio.',
   });
+
+routes.param('tripId', (req, res, next, tripId) => {
+  if (!tripIdSchema.validate(tripId).error && isAmbiguousTripId(tripId)) {
+    return res.status(409).json({error:'Identificador de viaje ambiguo. Usa el ID completo.'});
+  }
+  next();
+});
 
 // Redirecciona a /api-docs desde /
 routes.get('/', function (req, res) {

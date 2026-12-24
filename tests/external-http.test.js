@@ -5,7 +5,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 
 const root = path.resolve(__dirname, '..');
-const fixture = path.join(__dirname, 'fixtures/buscyl');
+const fixture = path.join(__dirname, 'fixtures/external');
 const zip = fs.readFileSync(path.join(fixture, 'feed.zip'));
 const listen = server => new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
 const close = server => new Promise(resolve => server.close(resolve));
@@ -18,13 +18,15 @@ async function freePort() {
 }
 
 async function startApi(enabled, producerPort) {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'buscyl-api-test-'));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'external-api-test-'));
   const port = await freePort();
   const child = spawn(process.execPath, ['--require', path.join(fixture, 'preload.cjs'), 'index.js'], {
     cwd: root,
     env: {...process.env, HOST:'127.0.0.1', PORT:String(port), GTFS_DIR:directory,
-      BUSCYL_GTFS_ENABLED:String(enabled), BUSCYL_GTFS_BASE_URL:'',
-      BUSCYL_GTFS_FEEDS:JSON.stringify({M5:'http://127.0.0.1:'+producerPort+'/M5/', M28:'http://127.0.0.1:'+producerPort+'/M28/'})},
+      EXTERNAL_GTFS_FEEDS:enabled ? JSON.stringify(Object.fromEntries(['a','b','down','bad'].map(key => {
+        const base = 'http://127.0.0.1:'+producerPort+'/'+key;
+        return [key,{staticUrl:base+'.zip',tripUpdatesUrl:base+'.pb',vehiclePositionsUrl:base+'-positions.pb'}];
+      }))) : ''},
     stdio:['ignore','pipe','pipe'],
   });
   let output = '';
@@ -54,15 +56,17 @@ async function startApi(enabled, producerPort) {
   }
 }
 
-test('real API entry point preserves existing source and optionally imports simulated Buscyl', async () => {
+test('real API entry point isolates failed external feeds and preserves existing sources', async () => {
   const calls = [];
   const producer = http.createServer((req,res) => {
     calls.push(req.url);
-    if (/^\/M(5|28)\/gtfs-static.zip$/.test(req.url)) {
+    if (['/a.zip','/b.zip'].includes(req.url)) {
       res.writeHead(200, {'content-type':'application/zip'});
-      return res.end(req.url.startsWith('/M28/') ? fs.readFileSync(path.join(fixture,'feed-m28.zip')) : zip);
+      return res.end(req.url === '/b.zip' ? fs.readFileSync(path.join(fixture,'feed-b.zip')) : zip);
     }
-    if (/^\/M(5|28)\/(trip-updates|vehicle-positions)$/.test(req.url)) {
+    if (req.url === '/bad.zip') return res.end('invalid zip');
+    if (req.url === '/b.pb') { res.writeHead(503); return res.end(); }
+    if (/^\/[ab](-positions)?\.pb$/.test(req.url)) {
       res.writeHead(200, {'content-type':'application/x-protobuf'});
       return res.end(Buffer.from([10,5,10,3,50,46,48]));
     }
@@ -72,26 +76,29 @@ test('real API entry point preserves existing source and optionally imports simu
   let api;
   try {
     api = await startApi(false, port);
-    let response = await fetch('http://127.0.0.1:'+api.port+'/v2/parada/BCSTOP1/M5/20261223');
+    let response = await fetch('http://127.0.0.1:'+api.port+'/v2/parada/TESTSTOP1/A1/20261223');
     let body = await response.json();
-    expect(body.lineas[0]).toMatchObject({linea:'M5',colorLinea:'#188B6F',colorTexto:'#000000'});
+    expect(body.lineas[0]).toMatchObject({linea:'A1',colorLinea:'#188B6F',colorTexto:'#000000'});
     expect(calls).toEqual([]);
     await api.stop(); api = null;
     api = await startApi(true, port);
-    response = await fetch('http://127.0.0.1:'+api.port+'/v2/parada/BCSTOP1/M5/20261223');
+    response = await fetch('http://127.0.0.1:'+api.port+'/v2/parada/TESTSTOP1/A1/20261223');
     body = await response.json();
     expect(body.lineas).toEqual(expect.arrayContaining([
-      expect.objectContaining({lineaId:'BC:M5:R1',colorLinea:'#188B6F',colorTexto:'#000000'}),
+      expect.objectContaining({lineaId:'EXT:a:R1',colorLinea:'#188B6F',colorTexto:'#000000'}),
     ]));
-    expect(body.lineas.find(line => line.lineaId === 'BC:M5:R1').horarios[0].trip_id)
-      .toBe('BC:M5:0567e258-9837-49f9-b0e1-c6b69cfee060@20261223');
-    const trip = await fetch('http://127.0.0.1:'+api.port+'/v2/tripSequence/'+encodeURIComponent('BC:M5:0567e258-9837-49f9-b0e1-c6b69cfee060@20261223'));
+    expect(body.lineas.find(line => line.lineaId === 'EXT:a:R1').horarios[0].trip_id)
+      .toBe('EXT:a:0567e258-9837-49f9-b0e1-c6b69cfee060@20261223');
+    const trip = await fetch('http://127.0.0.1:'+api.port+'/v2/tripSequence/'+encodeURIComponent('EXT:a:0567e258-9837-49f9-b0e1-c6b69cfee060@20261223'));
     expect((await trip.json()).length).toBeGreaterThan(0);
-    response = await fetch('http://127.0.0.1:'+api.port+'/v2/parada/BCSTOP1/M28/20261223');
+    response = await fetch('http://127.0.0.1:'+api.port+'/v2/parada/TESTSTOP1/B2/20261223');
     body = await response.json();
-    expect(body.lineas[0]).toMatchObject({lineaId:'BC:M28:R1',colorLinea:'#847418',colorTexto:'#FFFFFF'});
-    expect(calls).toEqual(expect.arrayContaining(['/M5/gtfs-static.zip','/M28/gtfs-static.zip',
-      '/M5/trip-updates','/M5/vehicle-positions','/M28/trip-updates','/M28/vehicle-positions']));
+    expect(body.lineas[0]).toMatchObject({lineaId:'EXT:b:R1',colorLinea:'#847418',colorTexto:'#FFFFFF'});
+    const ambiguous = await fetch('http://127.0.0.1:'+api.port+'/v2/tripSequence/'+encodeURIComponent('0567e258-9837-49f9-b0e1-c6b69cfee060@20261223'));
+    expect(ambiguous.status).toBe(409);
+    expect(calls).toEqual(expect.arrayContaining(['/a.zip','/b.zip','/down.zip','/bad.zip',
+      '/a.pb','/a-positions.pb','/b.pb','/b-positions.pb']));
+    expect(calls).not.toContain('/bad.pb');
   } finally {
     if (api) await api.stop();
     await close(producer);

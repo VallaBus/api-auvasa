@@ -1,0 +1,13 @@
+# Optional local overlay. List every network from your base service when merging.
+services:
+  apivallabus:
+    environment:
+      EXTERNAL_GTFS_FEEDS: "${EXTERNAL_GTFS_FEEDS:-}"
+    networks:
+      - default
+      - external_gtfs_shared
+
+networks:
+  external_gtfs_shared:
+    external: true
+    name: "${EXTERNAL_GTFS_NETWORK:?Set an existing authorized network name}"

@@ -2,6 +2,7 @@ const express = require('express');
 const request = require('supertest');
 
 jest.mock('../lib/v2', () => ({
+  isAmbiguousTripId: jest.fn(() => false),
   getBusPosition: jest.fn(),
   getShapesForTrip: jest.fn(),
   getStopsElementsForTrip: jest.fn(),
