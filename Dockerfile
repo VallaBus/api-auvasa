@@ -1,4 +1,5 @@
-FROM node:26-slim AS dependencies
+ARG NODE_VERSION=26.15.1
+FROM node:${NODE_VERSION}-slim AS dependencies
 
 WORKDIR /usr/src/app
 
@@ -10,9 +11,14 @@ RUN apt-get update \
   && apt-get clean \
   && rm -rf /var/lib/apt/lists/*
 
-FROM node:26-slim
+FROM node:${NODE_VERSION}-slim
 
 ENV TZ=Europe/Madrid
+
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates \
+  && update-ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
 
 RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime \
   && echo $TZ > /etc/timezone
