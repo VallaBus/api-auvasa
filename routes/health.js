@@ -13,6 +13,16 @@ require('dotenv').config({ quiet: true });
 let lastGtfsUpdate = null;
 let lastGtfsError = null;
 let gtfsUpdateCount = 0;
+let calendarCompatibility = { date: null, active: false, recoveredServices: 0, examples: [] };
+
+function updateGtfsCalendarCompatibility({ date, recovered }) {
+  calendarCompatibility = {
+    date,
+    active: recovered.length > 0,
+    recoveredServices: recovered.length,
+    examples: recovered.slice(0, 10),
+  };
+}
 
 const formatDate = (date) => {
   const year = date.getFullYear();
@@ -62,7 +72,10 @@ const getStaticGtfsHealth = () => {
   const hasToday = uniqueDates.has(today);
   const hasTomorrow = uniqueDates.has(tomorrow);
   const maxDate = dates[dates.length - 1] || null;
-  const status = hasToday && hasTomorrow ? 'HEALTHY' : 'CRITICAL';
+  const compatibility = String(calendarCompatibility.date) === today
+    ? calendarCompatibility
+    : { date: Number(today), active: false, recoveredServices: 0, examples: [] };
+  const status = !hasToday || !hasTomorrow ? 'CRITICAL' : compatibility.active ? 'WARNING' : 'HEALTHY';
 
   return {
     status,
@@ -75,6 +88,7 @@ const getStaticGtfsHealth = () => {
     tomorrow,
     hasToday,
     hasTomorrow,
+    calendarCompatibility: compatibility,
   };
 };
 
@@ -212,6 +226,8 @@ router.get('/gtfs', (req, res) => {
       httpStatusCode = 503;
     } else if (timeSinceLastUpdate && timeSinceLastUpdate > 120000) {
       // No update in 2 minutes
+      status = 'WARNING';
+    } else if (staticGtfs.status === 'WARNING') {
       status = 'WARNING';
     }
 
@@ -354,6 +370,8 @@ router.get('/', (req, res) => {
     overallStatus = 'DEGRADED';
     httpStatusCode = 503;
     gtfsStatus = 'DEGRADED';
+  } else if (staticGtfs.status === 'WARNING') {
+    gtfsStatus = 'WARNING';
   }
 
   res.status(httpStatusCode).json({
@@ -372,4 +390,4 @@ router.get('/', (req, res) => {
   });
 });
 
-module.exports = { router, updateGtfsHealth, getStaticGtfsHealth };
+module.exports = { router, updateGtfsHealth, updateGtfsCalendarCompatibility, getStaticGtfsHealth };

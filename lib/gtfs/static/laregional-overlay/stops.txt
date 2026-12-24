@@ -1,0 +1,2 @@
+stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station,zone_id,level_id,stop_timezone,platform_code,wheelchair_boarding,stop_code,stop_url,stop_desc
+legacy:475,Calle Felipe Ruiz Martín frente 6,41.6321417512715,-4.76297511117924,,,,,,,,1269,,

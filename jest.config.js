@@ -7,9 +7,14 @@ module.exports = {
     '!node_modules/**'
   ],
   testMatch: [
+    '**/tests/demand.test.js',
+    '**/tests/realtime-follower.test.js',
+    '**/tests/import-coordinator.test.js',
+    '**/tests/delay-propagation.test.js',
     '**/tests/circuit-breaker.test.js',
     '**/tests/robust-gtfs-wrapper.test.js',
     '**/tests/health-endpoints.test.js',
+    '**/tests/laregional-compatibility.test.js',
     '**/tests/gtfs-alerts.test.js',
     '**/tests/realtime-quality.test.js',
     '**/tests/realtime-scheduler.test.js'

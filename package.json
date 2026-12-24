@@ -10,11 +10,13 @@
     "start": "node index.js",
     "test": "jest",
     "getGtfs": "node getGtfs.js",
-    "gtfsImport": "node lib/gtfs/helpers/import.js"
+    "gtfsImport": "node lib/gtfs/helpers/import.js",
+    "arroyo:local": "node scripts/arroyo-local.js",
+    "arroyo:verify": "node scripts/arroyo-verify-local.js"
   },
   "type": "commonjs",
   "engines": {
-    "node": ">=26.0.0"
+    "node": ">=26.15.1"
   },
   "author": "",
   "license": "ISC",
@@ -46,7 +48,13 @@
     "testcontainers": "^12.0.4"
   },
   "overrides": {
-    "brace-expansion": "5.0.9"
+    "brace-expansion": "5.0.12",
+    "protobufjs-cli": {
+      "glob": "15.0.9"
+    },
+    "swagger-jsdoc": {
+      "glob": "15.0.9"
+    }
   },
   "nodemonConfig": {
     "ignore": [

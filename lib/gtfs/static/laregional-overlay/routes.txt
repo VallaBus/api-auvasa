@@ -1,0 +1,2 @@
+agency_id,route_id,route_type,route_short_name,route_long_name,route_desc,route_url,route_color,route_text_color
+laregional,RioSh,3,RioSh,C.C Rio Shopping,,,E20613,FFFFFF
