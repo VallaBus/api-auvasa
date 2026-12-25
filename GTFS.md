@@ -168,3 +168,31 @@ El archivo `shapes.txt` es opcional, pero es útil para proporcionar informació
 * [GTFS Schedule Validator](https://gtfs-validator.mobilitydata.org/): Validador online de archivo GTFS
 * [GTFS Specification](https://gtfs.org/reference/static/) (en inglés): La documentación oficial del formato GTFS.
 * [Punto de Acceso Nacionalde datos del transporte](https://nap.transportes.gob.es/): Un repositorio de archivos GTFS para diferentes sistemas de transporte público del Ministerior de Transporte de España.
+## External static cache
+
+Configured external feeds use a durable last-known-good archive under
+`GTFS_DIR/.external-static-cache`. Set `GTFS_EXTERNAL_STATIC_CACHE_DIR` to an
+absolute directory to override it. Mount the directory and the SQLite parent
+on persistent storage writable by the application. Use one writer per cache
+and database. Back up the entire cache together with the local baseline files.
+
+The generation selector contains fingerprints, checksums, original fetch times
+and service coverage. Startup rebuilds from the selector and validates archives
+and replacement rules against the configured sources. An unavailable origin
+can use a still-valid archive. Expired service or insufficient replacement
+coverage restores the baseline on reconciliation. A failed generation swap
+leaves the previous selector and database in place. The service temporarily
+returns 503 during the Madrid midnight reconciliation until the static generation is ready.
+The `gtfs.externalStatic` field in `/status` reports per-feed state and the last
+origin check. `gtfs.static` continues to check the original AUVASA URL.
+
+Archive downloads are limited to 256 MiB and 10 seconds. Expanded ZIP contents
+are limited to 1 GiB and 512 entries. Allow disk space for two accepted archives
+per feed, a download and private SQLite staging databases. Keep baseline
+sources available locally for offline startup. Replacing a feed URL, namespace
+or replacement policy invalidates its cache. Review intentional route catalogue
+changes before changing the configuration or clearing the cache.
+
+For an outbound proxy, include loopback and the actual internal producer
+hostname in `NO_PROXY`. The external shared network must already exist.
+No proxy is required for internal producer traffic.

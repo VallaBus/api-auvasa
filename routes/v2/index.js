@@ -6,6 +6,8 @@ const {
   getParadas,
   getAlerts,
   getBusPosition,
+  getBusPositionsForRoute,
+  getStopPredictionsForRoute,
   getShapesForTrip,
   getStopsElementsForTrip,
   getSuspendedStops,
@@ -14,6 +16,8 @@ const {
   checkServicesStatus,
 } = require('../../lib/v2');
 const { getAllCacheKeys } = require('../../lib/utils');
+const observationConfig=require('../../lib/gtfs/config');
+const configuredObservation=key=>observationConfig.agencies.some(a=>a.agency_key.startsWith('External:') && a[key]);
 
 const apicache = require('apicache');
 const cache = apicache.middleware;
@@ -23,20 +27,20 @@ const Joi = require('joi');
 
 // Esquema para stopCode
 const stopCodeSchema = Joi.string()
-  .regex(/^[a-zA-Z0-9:]+$/)
+  .regex(/^[a-zA-Z0-9:_-]+$/)
   .required()
   .messages({
     'string.base': 'El número de parada debe ser una cadena de texto.',
     'string.pattern.base':
-      'El número de parada solo puede contener caracteres alfanuméricos y dos puntos (:).',
+      'El número de parada solo puede contener caracteres alfanuméricos, dos puntos, guiones y barras bajas.',
     'any.required': 'El número de parada es un campo obligatorio.',
   });
 
 // Esquema para routeShortName
-const routeShortNameSchema = Joi.string().alphanum().required().messages({
+const routeShortNameSchema = Joi.string().regex(/^[a-zA-Z0-9:_-]+$/).required().messages({
   'string.base': 'El código de la línea debe ser una cadena de texto.',
-  'string.alphanum':
-    'El código de la línea solo puede contener caracteres alfanuméricos.',
+  'string.pattern.base':
+    'El código de la línea solo puede contener caracteres alfanuméricos, dos puntos, guiones y barras bajas.',
   'any.required': 'El código de la línea es un campo obligatorio.',
 });
 
@@ -313,6 +317,54 @@ routes.get('/busPosition/:tripId', async (req, res) => {
   }
 
   const response = await getBusPosition(tripId);
+  return res.json(response);
+});
+
+/**
+ * @openapi
+ * /linePositions/{routeId}:
+ *   get:
+ *     tags: [Bus Position]
+ *     summary: Obtiene posiciones GPS actuales de una línea sin exigir vínculo de expedición
+ *     parameters:
+ *       - name: routeId
+ *         in: path
+ *         required: true
+ *         schema: {type: string}
+ *     responses:
+ *       200:
+ *         description: Posiciones por línea; tripId será null si la fuente no identifica el viaje
+ */
+routes.get('/linePositions/:routeId', async (req, res,next) => {
+  if(!configuredObservation('realtimeVehiclePositions')) return next();
+  const {routeId} = req.params;
+  const validation = stopCodeSchema.validate(routeId);
+  if (validation.error) return res.status(400).send(validation.error.details[0].message);
+  const response = await getBusPositionsForRoute(routeId);
+  return res.json(response);
+});
+
+/**
+ * @openapi
+ * /linePredictions/{routeId}:
+ *   get:
+ *     tags: [Bus Position]
+ *     summary: Obtiene predicciones de llegada reales separadas del horario programado
+ *     parameters:
+ *       - name: routeId
+ *         in: path
+ *         required: true
+ *         schema: {type: string}
+ *     responses:
+ *       200:
+ *         description: Predicciones por parada; no implican un viaje GTFS identificado
+ */
+routes.get('/linePredictions/:routeId', async (req, res,next) => {
+  if(!configuredObservation('stopPredictionsUrl')) return next();
+  const {routeId} = req.params;
+  const validation = stopCodeSchema.validate(routeId);
+  if (validation.error) return res.status(400).send(validation.error.details[0].message);
+  const response = await getStopPredictionsForRoute(routeId);
   return res.json(response);
 });
 

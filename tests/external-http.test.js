@@ -17,7 +17,7 @@ async function freePort() {
   return port;
 }
 
-async function startApi(enabled, producerPort) {
+async function startApi(enabled, producerPort, override = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'external-api-test-'));
   const port = await freePort();
   const child = spawn(process.execPath, ['--require', path.join(fixture, 'preload.cjs'), 'index.js'], {
@@ -26,7 +26,7 @@ async function startApi(enabled, producerPort) {
       EXTERNAL_GTFS_FEEDS:enabled ? JSON.stringify(Object.fromEntries(['a','b','down','bad'].map(key => {
         const base = 'http://127.0.0.1:'+producerPort+'/'+key;
         return [key,{staticUrl:base+'.zip',tripUpdatesUrl:base+'.pb',vehiclePositionsUrl:base+'-positions.pb'}];
-      }))) : ''},
+      }))) : '', ...override},
     stdio:['ignore','pipe','pipe'],
   });
   let output = '';
@@ -45,7 +45,7 @@ async function startApi(enabled, producerPort) {
       if (child.exitCode !== null) throw Error(output);
       try {
         const response = await fetch('http://127.0.0.1:'+port+'/', {redirect:'manual'});
-        if (response.status < 500) return {port, stop, output:() => output};
+        if (response.status < 500) return {port, stop, directory, output:() => output};
       } catch {}
       await new Promise(resolve => setTimeout(resolve,100));
     }
@@ -119,3 +119,47 @@ test('real API entry point isolates failed external feeds and preserves existing
     await close(producer);
   }
 }, 60000);
+
+test('replacement remains active after a failed refresh via real API', async () => {
+  let available = true, failedRequests = 0;
+  const producer = http.createServer((req,res)=>{
+    if (!available) {failedRequests++;res.writeHead(503);return res.end();}
+    res.writeHead(200,{'content-type':'application/zip'});
+    res.end(fs.readFileSync(path.join(fixture,'feed-b.zip')));
+  });
+  const port = await listen(producer);
+  const api = await startApi(false,port,{
+    GTFS_STATIC_REFRESH_RATE:'1000',
+    EXTERNAL_GTFS_FEEDS:JSON.stringify({replacement:{staticUrl:'http://127.0.0.1:'+port+'/feed.zip',
+      replacesRoutes:[{sourceRouteId:'R1',sourceAgencyIds:['1'],destinationRouteId:'R1',horizonDays:7,minServiceDays:7}]}}),
+  });
+  const probe = async () => {
+    const r=await fetch('http://127.0.0.1:'+api.port+'/v2/parada/TESTSTOP1');
+    return (await r.json()).lineas?.map(l=>l.lineaId) || [];
+  };
+  const waitFor = async expected => {
+    for(let i=0;i<100;i++){
+      const values=await probe();
+      if(values.includes(expected)) return values;
+      await new Promise(r=>setTimeout(r,200));
+    }
+    throw Error('Expected route missing: '+expected+' '+api.output());
+  };
+  try {
+    const replaced=await waitFor('EXT:replacement:R1');
+    expect(replaced).not.toContain('R1');
+    const manifest=path.join(api.directory,'.external-static-cache','generation.json');
+    const before=JSON.parse(fs.readFileSync(manifest,'utf8')).id;
+    available=false;
+    for (let i=0;i<100 && !failedRequests;i++) await new Promise(r=>setTimeout(r,200));
+    expect(failedRequests).toBeGreaterThan(0);
+    let committed=false;
+    for (let i=0;i<100;i++) {
+      if (JSON.parse(fs.readFileSync(manifest,'utf8')).id !== before) {committed=true;break;}
+      await new Promise(r=>setTimeout(r,200));
+    }
+    expect(committed).toBe(true);
+    const retained=await waitFor('EXT:replacement:R1');
+    expect(retained).not.toContain('R1');
+  } finally {await api.stop();await close(producer);}
+},60000);

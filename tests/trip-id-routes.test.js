@@ -3,6 +3,7 @@ const request = require('supertest');
 
 jest.mock('../lib/v2', () => ({
   isAmbiguousTripId: jest.fn(() => false),
+  getParada: jest.fn(),
   getBusPosition: jest.fn(),
   getShapesForTrip: jest.fn(),
   getStopsElementsForTrip: jest.fn(),
@@ -31,4 +32,13 @@ describe('identificadores de viaje en endpoints v2', () => {
   test.each(endpoints)('%s rechaza caracteres no admitidos', async (endpoint) => {
     await request(app).get(`/v2/${endpoint}/trip%20invalido`).expect(400);
   });
+});
+
+
+test('canonical stop and route IDs are accepted without losing the namespace',async()=>{
+  const stop='EXT:buscyl:c4e02a76-77ac-457b-bb1b-5d5464d56738',route='EXT:buscyl:62f43404-f037-415f-82b4-9415b6a7b66a';
+  handlers.getParada.mockResolvedValueOnce({});
+  await request(app).get(`/v2/parada/${encodeURIComponent(stop)}/${encodeURIComponent(route)}/20261224`).expect(200);
+  expect(handlers.getParada).toHaveBeenCalledWith(stop,route,'20261224');
+  await request(app).get(`/v2/parada/VA:1/invalid%20route`).expect(400);
 });

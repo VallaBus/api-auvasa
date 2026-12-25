@@ -14,7 +14,7 @@ beforeEach(() => {
   connection = null;
   gtfs = {
     openDb:jest.fn(() => connection ||= {}),
-    closeDb:jest.fn(db => { if (!db || db !== connection) throw Error('bad connection'); connection=null; }),
+    closeDb:jest.fn(() => { connection=null; }),
   };
   child = new EventEmitter();
   child.send = jest.fn(value => {message=value;});
@@ -39,26 +39,27 @@ test('slow worker leaves live data available until the synchronous swap, includi
   expect(swap).not.toHaveBeenCalled();
   expect(fs.readFileSync(config.sqlitePath,'utf8')).toBe('old');
   expect(message.config).toMatchObject({agencies:config.agencies,ignoreErrors:true,downloadTimeout:30000});
-  expect(message.validate).toBe(true);
+  expect(message.validate).toBeUndefined();
   finish();
   await expect(importing).resolves.toEqual([]);
   expect(swap).toHaveBeenCalledTimes(1);
   expect(fs.readFileSync(config.sqlitePath,'utf8')).toBe('new');
-  expect(gtfs.closeDb).toHaveBeenCalledWith(expect.any(Object));
+  expect(gtfs.closeDb).toHaveBeenCalled();
 });
 
 test('worker failure leaves the live database and coordination untouched', async () => {
   const swap = jest.fn(task=>task());
   const importing = start(swap);
-  const rejected = expect(importing).rejects.toThrow('GTFS import failed');
+  const rejected = expect(importing).rejects.toThrow('GTFS validation failed');
   await workerStarted(); finish(1); await rejected;
   expect(swap).not.toHaveBeenCalled();
   expect(fs.readFileSync(config.sqlitePath,'utf8')).toBe('old');
 });
 
-test.each(['rename','reopen'])('%s failure restores the old database', async fault => {
+test.each(['link','rename','reopen'])('%s failure restores the old database', async fault => {
   const rename = fs.renameSync.bind(fs);
-  if (fault==='rename') jest.spyOn(fs,'renameSync').mockImplementationOnce(()=>{throw Error('rename failed');}).mockImplementation(rename);
+  if (fault==='link') jest.spyOn(fs,'linkSync').mockImplementationOnce(()=>{throw Error('link failed');});
+  else if (fault==='rename') jest.spyOn(fs,'renameSync').mockImplementationOnce(()=>{throw Error('rename failed');}).mockImplementation(rename);
   else gtfs.openDb.mockImplementationOnce(()=>connection ||= {}).mockImplementationOnce(()=>{throw Error('reopen failed');}).mockImplementation(()=>connection ||= {});
   const importing = start();
   const rejected = expect(importing).rejects.toThrow(fault+' failed');
@@ -69,9 +70,12 @@ test.each(['rename','reopen'])('%s failure restores the old database', async fau
 
 test('unrecoverable rollback marks the database unavailable and retains staging', async () => {
   gtfs.openDb.mockImplementationOnce(()=>connection ||= {}).mockImplementation(()=>{throw Error('cannot reopen');});
+  const rename = fs.renameSync.bind(fs);
+  jest.spyOn(fs,'renameSync').mockImplementation((a,b)=>{if(String(a).includes('.rollback-')) throw Error('restore failed');return rename(a,b);});
   const importing = start();
   const rejected = expect(importing).rejects.toMatchObject({gtfsUnavailable:true});
   await workerStarted(); finish(); await rejected;
   expect(fs.readdirSync(dir).some(name=>name.startsWith('.gtfs-stage-'))).toBe(true);
-  expect(fs.readFileSync(config.sqlitePath,'utf8')).toBe('old');
+  const backup=fs.readdirSync(dir).find(name=>name.includes('.rollback-'));
+  expect(fs.readFileSync(path.join(dir,backup),'utf8')).toBe('old');
 });

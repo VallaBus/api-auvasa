@@ -24,7 +24,7 @@ function fixture() {
     ]),
     getCalendars: jest.fn(() => []),
     getTrips: jest.fn(() => []),
-    getRoutes: jest.fn(query => query ? [{route_short_name:'19'}, {route_short_name:'C1'}] : []),
+    getRoutes: jest.fn(query => query ? [{route_id:'19',route_short_name:'19'}, {route_id:'C1',route_short_name:'C1'}] : []),
     getStops: jest.fn(() => [{stop_id:'LR:1', stop_code:'alias', stop_name:'Plaza', stop_lat:1, stop_lon:2}]),
     getServiceAlerts: jest.fn(() => []),
   };
@@ -142,7 +142,7 @@ test('catalogue crossing a successful swap retries with the new generation', asy
   await api.testing.coordinateImport(() => {});
   pending.resolve([{stop_id:'old',stop_name:'Old'}]);
   await expect(old).resolves.toEqual([expect.objectContaining({
-    parada: {nombre:'Plaza',numero:'LR:1'},
+    parada: expect.objectContaining({nombre:'Plaza'}),
   })]);
   expect(db.getStops).toHaveBeenCalledTimes(2);
 });

@@ -1,0 +1,13 @@
+# Optional overlay. Set GTFS_DATA_VOLUME to an existing persistent volume
+# containing the application's GTFS_DIR data before using this example.
+services:
+  apivallabus:
+    environment:
+      GTFS_DIR: /data/gtfs
+      NO_PROXY: "${NO_PROXY:-localhost,127.0.0.1},${EXTERNAL_GTFS_HOST:?Set internal producer hostname}"
+    volumes:
+      - gtfs_data:/data/gtfs
+volumes:
+  gtfs_data:
+    external: true
+    name: "${GTFS_DATA_VOLUME:?Set existing GTFS data volume}"

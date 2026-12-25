@@ -79,6 +79,28 @@ describe('GTFS Realtime import quality', () => {
     expect(quality.hasActiveService).toBe(false);
   });
 
+  test('independent realtime rows do not inflate general counts even without trip_id', () => {
+    const current = {created_timestamp: 100, trip_id: null};
+    const quality = assessRealtimeImport({
+      tripUpdates: [{...current, id: 'EXT:supplier:update'}],
+      vehiclePositions: [
+        {...current, id:'EXT:supplier:unlinked', vehicle_id:'EXT:supplier:bus'},
+        {...current, id:'LR:unlinked'},
+        {...current, id:'plain', vehicle_id:'EXT:supplier:other'},
+        {...current, trip_id:'LR:trip'},
+        {...current, route_id:'EXT:supplier:route'},
+        {...current, id:'local-vehicle', vehicle_id:'local-bus'},
+      ],
+      startedAt: 100,
+    });
+    expect(quality).toEqual({
+      hasActiveService: false,
+      suspicious: false,
+      tripUpdatesCount: 0,
+      vehiclePositionsCount: 1,
+    });
+  });
+
   test('does not retry a complete import', async () => {
     const importRealtime = jest.fn();
     const wait = jest.fn();
@@ -161,4 +183,13 @@ describe('GTFS Realtime import quality', () => {
     expect(result.quality.hasActiveService).toBe(false);
     expect(result.quality.suspicious).toBe(false);
   });
+});
+
+test('dormant connector retains original general RT quality counting semantics',()=>{
+ const {assessRealtimeImport}=require('../lib/gtfs/realtime-quality');
+ const rows=[{id:'LR:vehicle',trip_id:null,created_timestamp:10},{id:'A',trip_id:'T',created_timestamp:10}];
+ const legacy=assessRealtimeImport({tripUpdates:[],vehiclePositions:rows,startedAt:10,minVehiclesForValidation:2,excludeIndependent:false});
+ const extended=assessRealtimeImport({tripUpdates:[],vehiclePositions:rows,startedAt:10,minVehiclesForValidation:2});
+ expect(legacy.vehiclePositionsCount).toBe(2);expect(legacy.suspicious).toBe(true);
+ expect(extended.vehiclePositionsCount).toBe(1);expect(extended.suspicious).toBe(false);
 });

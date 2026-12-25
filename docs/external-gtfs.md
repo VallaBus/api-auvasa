@@ -16,3 +16,36 @@ Solo `staticUrl` es obligatorio. Las URL deben ser HTTP(S) autorizadas. Cada fee
 Para conectar un productor privado, combinar el Compose habitual con un override local. `compose.external-gtfs.example.yml` muestra una red externa existente y la red predeterminada. Si el servicio base tiene otras redes, incluirlas también en el override local y comprobar el resultado con `docker compose config` antes de usarlo. El Compose base no requiere ninguna red nueva. No guardar el archivo local ni credenciales en Git.
 
 Verificar de forma autorizada la conectividad, los códigos de parada, los IDs y la calidad de cada feed antes de habilitarlo. El proxy de la API se configura por separado en [Proxy de salida](outbound-proxy.md).
+
+## Sustitución explícita de rutas (opcional)
+
+Cada feed puede incluir un array `replacesRoutes`. Sin este campo, el
+comportamiento sigue siendo exclusivamente aditivo. Cada entrada exige:
+
+- `sourceRouteId`: ID exacto de la ruta anterior tras la importación (incluye
+  el prefijo, si existe).
+- `sourceAgencyIds`: IDs exactos permitidos de la agencia anterior.
+- `destinationRouteId`: ID bruto de la ruta nueva, antes del prefijo externo.
+- `horizonDays`: horizonte móvil de 1–62 días a partir de hoy (Europe/Madrid).
+- `minServiceDays`: número mínimo de días con servicio programado válido
+  dentro del horizonte (ajustar al patrón real, p. ej., servicios nocturnos
+  semanales). No equiparar ausencia de servicio con error automáticamente.
+
+Ejemplo ficticio:
+
+```json
+{"sample":{"staticUrl":"https://example.org/feed.zip","replacesRoutes":[{"sourceRouteId":"OLD:R1","sourceAgencyIds":["OLD:agency"],"destinationRouteId":"new-r1","horizonDays":30,"minServiceDays":10}]}}
+```
+
+El conjunto de reemplazos de cada feed es indivisible: se comprueba sobre una
+SQLite temporal con todas las fuentes, incluyendo que existe cada ruta
+anterior y cada destino exacto con servicio. Si falta un destino, la cobertura
+es insuficiente o el feed falla, se omite el feed completo y se vuelven a
+importar las fuentes anteriores sin perder sus rutas. Los feeds independientes
+válidos se conservan. Se eliminan únicamente las rutas/trips/horarios elegidos
+y las relaciones que refieren a ellos; las otras rutas y paradas compartidas
+se conservan. El cambio de SQLite es atómico. La cobertura mínima es un
+control auxiliar, no una prueba de equivalencia de trayectos o fechas de
+servicio exactas: verificar la correspondencia antes de configurar reemplazos.
+Los alias de cliente y la retirada de productores anteriores son pasos
+separados: no apagar una fuente anterior hasta verificar la sustitución.

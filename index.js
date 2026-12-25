@@ -8,6 +8,12 @@ const { initializeGtfs } = require('./lib/gtfs');
 
 const defaultRoutes = v2Routes;
 const app = express();
+// Static generations must be reconciled before serving schedules after expiry.
+const {isStaticReady} = require('./lib/gtfs/external-import');
+app.use((req,res,next) => {
+  if (!isStaticReady()) return res.status(503).json({error:'GTFS static unavailable'});
+  next();
+});
 // Configuraciones
 app.set('port', process.env.PORT || 3000);
 app.set('json spaces', 2);
