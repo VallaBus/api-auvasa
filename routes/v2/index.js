@@ -17,7 +17,8 @@ const {
 } = require('../../lib/v2');
 const { getAllCacheKeys } = require('../../lib/utils');
 const observationConfig=require('../../lib/gtfs/config');
-const configuredObservation=key=>observationConfig.agencies.some(a=>a.agency_key.startsWith('External:') && a[key]);
+const configuredObservation=key=>observationConfig.agencies.some(a=>a.agency_key.startsWith('External:') && (a[key]||a.demandUrl));
+const {parseStopIds}=require('../../lib/gtfs/demand-observations');
 
 const apicache = require('apicache');
 const cache = apicache.middleware;
@@ -340,8 +341,10 @@ routes.get('/linePositions/:routeId', async (req, res,next) => {
   const {routeId} = req.params;
   const validation = stopCodeSchema.validate(routeId);
   if (validation.error) return res.status(400).send(validation.error.details[0].message);
-  const response = await getBusPositionsForRoute(routeId);
-  return res.json(response);
+  const query=req.query.demand;
+  if(query!==undefined&&query!=='1')return res.status(400).json({error:'Solicitud de observaciones inválida'});
+  const response = await (query==='1'?getBusPositionsForRoute(routeId,true):getBusPositionsForRoute(routeId));
+  return response?.invalidDemand?res.status(400).json(response):res.json(response);
 });
 
 /**
@@ -364,8 +367,10 @@ routes.get('/linePredictions/:routeId', async (req, res,next) => {
   const {routeId} = req.params;
   const validation = stopCodeSchema.validate(routeId);
   if (validation.error) return res.status(400).send(validation.error.details[0].message);
-  const response = await getStopPredictionsForRoute(routeId);
-  return res.json(response);
+  const query=req.query.stopIds,stopIds=query===undefined?undefined:parseStopIds(query);
+  if(query!==undefined&&!stopIds)return res.status(400).json({error:'Paradas no válidas para observaciones'});
+  const response = await (stopIds?getStopPredictionsForRoute(routeId,stopIds):getStopPredictionsForRoute(routeId));
+  return response?.invalidDemand?res.status(400).json(response):res.json(response);
 });
 
 /**

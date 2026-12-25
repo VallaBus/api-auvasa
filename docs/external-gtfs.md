@@ -49,3 +49,31 @@ control auxiliar, no una prueba de equivalencia de trayectos o fechas de
 servicio exactas: verificar la correspondencia antes de configurar reemplazos.
 Los alias de cliente y la retirada de productores anteriores son pasos
 separados: no apagar una fuente anterior hasta verificar la sustitución.
+
+## Observaciones en tiempo real bajo demanda (opcional)
+
+Un feed puede declarar un `demandUrl` HTTP(S) privado en vez de las URLs de
+actualización periódica (`tripUpdatesUrl`, `vehiclePositionsUrl`, `alertsUrl`,
+`stopPredictionsUrl`). No combinar ambos modos en un mismo feed. El horario,
+los alias y el último GTFS válido conservan su funcionamiento. No se consulta
+el endpoint de demanda durante la carga de horarios, el listado de paradas,
+el estado de servicios ni para una consulta fechada.
+
+El detalle de la línea puede anunciar `observations.demand: true` junto a los
+identificadores exactos `observations.stopIds`. Para solicitar observaciones de
+parada, usar `GET /v2/linePredictions/:routeId?stopIds=<lista>` (1–8 identificadores
+exactos separados por coma, codificados en URL). Para solicitar GPS de una línea,
+usar `GET /v2/linePositions/:routeId?demand=1` solo en una vista activa de la línea.
+No se aceptan códigos públicos ambiguos en una solicitud nueva de demanda. Sin
+estos parámetros, las consultas solo leen datos ya disponibles en caché y no
+generan interés nuevo para un feed de demanda. Las consultas antiguas de feeds
+periódicos mantienen su comportamiento.
+
+Una solicitud válida devuelve observaciones disponibles y frescas, o un estado
+pendiente/no disponible sin bloquear la carga del horario. No se atribuye una
+observación a un viaje GTFS sin evidencia; los GPS de demanda se devuelven a nivel
+de línea, con `tripId: null` y fecha de medida desconocida (`timestamp: null`).
+El consumidor incluye el SHA256 del GTFS estático importado en la solicitud al
+productor, y no utiliza observaciones de una generación distinta. Un productor
+con una generación más reciente puede rechazar la solicitud sin consultar el
+origen. No se registra el URL privado ni su configuración en Git.

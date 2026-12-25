@@ -9,6 +9,8 @@ module.exports = {
   testMatch: [
     '**/tests/static-cache.test.js',
     '**/tests/observations.test.js',
+    '**/tests/demand-observations.test.js',
+    '**/tests/demand-http.test.js',
     '**/tests/prediction-destination.test.js',
     '**/tests/dormant-connector.test.js',
     '**/tests/stop-predictions.test.js',
