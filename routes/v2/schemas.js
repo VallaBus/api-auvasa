@@ -42,6 +42,9 @@
  *           properties:
  *             nombre:
  *               type: string
+ *             municipio:
+ *               type: string
+ *               description: Municipio verificado opcional asociado a la generación GTFS.
  *             numero:
  *               type: string
  *         lineas:

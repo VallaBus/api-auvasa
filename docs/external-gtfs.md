@@ -77,3 +77,24 @@ El consumidor incluye el SHA256 del GTFS estático importado en la solicitud al
 productor, y no utiliza observaciones de una generación distinta. Un productor
 con una generación más reciente puede rechazar la solicitud sin consultar el
 origen. No se registra el URL privado ni su configuración en Git.
+
+## Municipios de paradas (metadatos opcionales)
+
+Un feed puede declarar un stopMetadataUrl HTTP(S) privado. Se consulta una
+vez durante la actualización estática existente, después de seleccionar un
+archivo GTFS válido, con el parámetro sha256 igual a los bytes del ZIP
+seleccionado. El documento JSON esperado contiene schemaVersion: 1,
+feedSha256 y stops (lista de objetos stopId y municipality). Los identificadores
+son los stop_id exactos del ZIP, no códigos públicos ni nombres de parada.
+No se modifica el GTFS estándar.
+
+La información se valida y guarda por contenido, unida a la misma generación
+estática y al URL configurado. Si el proveedor no responde o devuelve datos
+inválidos o incompletos, se conserva la última información válida de ese mismo
+ZIP y URL. La ausencia de metadatos nunca bloquea el horario ni el tiempo real.
+Un ZIP nuevo no hereda nombres de otro ZIP sin verificación.
+
+El listado existente /v2/paradas puede incluir parada.municipio cuando existe
+un nombre verificado y no ambiguo para el identificador de parada o su grupo
+de equivalencias explícitamente validado. El nombre original y los
+identificadores no cambian. Las consultas de usuario no descargan metadatos.
