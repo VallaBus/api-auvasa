@@ -134,3 +134,11 @@ test('scope cache keys include producer generation revision to prevent A→B→A
  expect((await m.get({...scoped,scope:{...scoped.scope,generationId:'other',revision:4}})).proof).toBeUndefined();
  expect(fetchFn).toHaveBeenCalledTimes(3);
 });
+test('read-only generation guard denies prior auxiliary revision after same SHA change without mutating state',()=>{
+ let time=start;const l=createDemandLookback({now:()=>time}),a=l.observeGeneration(ctx,'g',time);
+ expect(l.isCurrentGeneration(ctx,'g',a)).toBe(true);
+ time+=1000;const b=l.observeGeneration(ctx,'g2',time);
+ expect(l.isCurrentGeneration(ctx,'g',a)).toBe(false);expect(l.isCurrentGeneration(ctx,'g2',b)).toBe(true);
+ time+=1000;const again=l.observeGeneration(ctx,'g',time);
+ expect(l.isCurrentGeneration(ctx,'g',a)).toBe(false);expect(l.isCurrentGeneration(ctx,'g',again)).toBe(true);
+});
