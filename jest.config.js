@@ -17,6 +17,7 @@ module.exports = {
     '**/tests/stop-predictions.test.js',
     '**/tests/route-position-response.test.js',
     '**/tests/route-shape-map.test.js',
+    '**/tests/propagated-eta.test.js',
     '**/tests/static-import-staging.test.js',
     '**/tests/generation-memo.test.js',
     '**/tests/realtime-snapshot.test.js',
