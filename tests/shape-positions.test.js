@@ -74,9 +74,10 @@ test('normal legacy rows without exact proof yield empty pending, pure recheck p
  let v=await m.get(ctx(),true);expect(v.state).toBe('pending');expect(v.positions).toEqual([]);
  time+=5500;mode=cacheData();v=await m.get(ctx(),false);expect(v.state).toBe('fresh');expect(v.positions).toHaveLength(1);
  expect(JSON.parse(fetchFn.mock.calls[1][1].body).cacheOnly).toBe(true);
- time=start+60000;mode=data({positions:[]});v=await m.get(ctx(),true);expect(v.state).toBe('fresh');expect(v.confirmedEmpty).toBe(true);
+ time=start+60000;mode=data({positions:[],receivedAt:new Date(time).toISOString()});v=await m.get(ctx(),true);expect(v.state).toBe('fresh');expect(v.confirmedEmpty).toBe(true);
  mode=cacheData({status:'pending',receivedAt:undefined,coverage:{requestedShapeIds:['shape'],availableShapeIds:['shape'],pendingShapeIds:['shape'],unavailableShapeIds:[]}});v=await m.get(ctx(),false);expect(v.state).toBe('pending');expect(v.positions).toEqual([]);
- mode={...mode,receivedAt:riso};v=await m.get(ctx(),false);expect(v.state).toBe('pending');expect(v.positions).toHaveLength(1);
+ time+=1000;const freshReceipt=new Date(time).toISOString();
+ mode={...mode,receivedAt:freshReceipt,positions:[{...row,receivedAt:freshReceipt}]};v=await m.get(ctx(),false);expect(v.state).toBe('pending');expect(v.positions).toHaveLength(1);
 });
 test('same raw scope across different static digest cannot admit another normal until 60s',async()=>{
  let time=start;const newDigest='b'.repeat(64),fetchFn=jest.fn(async(_url,opt)=>{const request=JSON.parse(opt.body);return response((request.cacheOnly?cacheData:data)({staticSha256:request.staticSha256}));});
@@ -103,4 +104,51 @@ test('opt-in capability scoped route only and strict opaque shape query',()=>{
  expect(makeObservations({...base,agencies:old})).not.toHaveProperty('shapePositions');
  expect(makeObservations({...base,agencies:a,date:'20261226'})).toBeUndefined();
  expect(makeObservations({...base,agencies:a,route:{route_id:'19'}})).toBeUndefined();
+});
+
+const retainedData=(reason='network',status='unavailable',only=true,over={})=>data({
+ status,receivedAt:riso,positions:[row],
+ ...(only?{cacheOnly:true}:{}),
+ coverage:{sourceCoverage:'unknown',partial:true,requestedShapeIds:['shape'],availableShapeIds:['shape'],pendingShapeIds:status==='pending'?['shape']:[],unavailableShapeIds:[],retained:true,retainedReason:reason},...over
+});
+test('explicit producer retained proof through transient and pending, same receipt/age, no extra normal interest',async()=>{
+ let time=start,mode=data();const fetchFn=jest.fn(async(_url,opt)=>response(mode,mode.status==='pending'&&!mode.cacheOnly?202:200));
+ const m=createShapePositionsManager({fetchFn,now:()=>time,cacheMs:0});
+ const first=await m.get(ctx(),true);expect(first.state).toBe('fresh');expect(first.positions[0].receivedAt).toBe(riso);
+ time+=60000;mode=retainedData('pending','pending',false);const pending=await m.get(ctx(),true);expect(pending.state).toBe('pending');expect(pending.coverage.retained).toBe(true);expect(pending.positions[0].ageSeconds).toBe(60);
+ time+=5500;mode=retainedData('network');const retained=await m.get(ctx(),false);expect(retained.state).toBe('retained');expect(retained.coverage).toMatchObject({retained:true,retainedReason:'network',partial:true});expect(retained.positions[0].receivedAt).toBe(riso);expect(retained.positions[0].ageSeconds).toBe(66);
+ expect(JSON.parse(fetchFn.mock.calls[2][1].body).cacheOnly).toBe(true);expect(fetchFn).toHaveBeenCalledTimes(3);
+ time=start+90000;const expired=m.refresh(ctx(),retained);expect(expired.state).toBe('unavailable');expect(expired.positions).toEqual([]);expect(expired.coverage.retained).toBeUndefined();
+});
+test('retained proof can initialize a new consumer; unknown unavailable never supplies fallback',async()=>{
+ let time=start,mode=retainedData('http');const m=createShapePositionsManager({fetchFn:async()=>response(mode),now:()=>time,cacheMs:0});
+ expect((await m.get(ctx(),false)).state).toBe('retained');
+ time+=1000;mode=cacheData({status:'unavailable',positions:[],receivedAt:undefined,coverage:{requestedShapeIds:['shape'],availableShapeIds:[],pendingShapeIds:[],unavailableShapeIds:['shape'],partial:true}});
+ const missing=await m.get(ctx(),false);expect(missing.state).toBe('unavailable');expect(missing.positions).toEqual([]);
+ mode=retainedData('network');expect((await m.get(ctx(),false)).positions).toEqual([]);
+});
+test('newer verified empty and equal-receipt coordinate conflict prohibit old retained resurrection',async()=>{
+ let time=start,mode=retainedData('budget');const m=createShapePositionsManager({fetchFn:async()=>response(mode),now:()=>time,cacheMs:0});
+ const old=await m.get(ctx(),false);expect(old.positions).toHaveLength(1);
+ time+=10000;mode=cacheData({positions:[],receivedAt:new Date(time).toISOString()});
+ expect((await m.get(ctx(),false)).confirmedEmpty).toBe(true);expect(m.refresh(ctx(),old).positions).toEqual([]);
+ mode=retainedData('network');expect((await m.get(ctx(),false)).positions).toEqual([]);
+ time+=1000;const nextReceipt=new Date(time).toISOString(),nextRow={...row,receivedAt:nextReceipt};
+ mode=cacheData({positions:[nextRow],receivedAt:nextReceipt});expect((await m.get(ctx(),false)).positions).toHaveLength(1);
+ mode=retainedData('http','unavailable',true,{positions:[{...nextRow,latitude:42}],receivedAt:nextReceipt});expect((await m.get(ctx(),false)).positions).toEqual([]);
+ mode=retainedData('http','unavailable',true,{positions:[nextRow],receivedAt:nextReceipt});expect((await m.get(ctx(),false)).positions).toEqual([]);
+});
+test('malformed retained marker/receipt/coverage or trip identity cannot paint',async()=>{
+ let time=start,mode;const fetchFn=jest.fn(async()=>response(mode));
+ const m=createShapePositionsManager({fetchFn,now:()=>time,cacheMs:0});
+ for(const bad of [
+  retainedData('unknown'),retainedData('pending'),
+  retainedData('network','unavailable',true,{positions:[]}),
+  retainedData('network','fresh'),
+  retainedData('network','unavailable',true,{receivedAt:undefined}),
+  retainedData('network','unavailable',true,{positions:[{...row,shapeId:'wrong'}]}),
+  retainedData('network','unavailable',true,{positions:[{...row,tripId:'not-linked'}]}),
+  retainedData('network','unavailable',true,{coverage:{...retainedData().coverage,partial:false}}),
+  retainedData('network','unavailable',true,{coverage:{...retainedData().coverage,unavailableShapeIds:['shape']}})
+ ]){mode=bad;expect((await m.get(ctx(),false)).positions).toEqual([]);}
 });

@@ -12,6 +12,7 @@ module.exports = {
     '**/tests/stop-metadata.test.js',
     '**/tests/demand-observations.test.js',
     '**/tests/shape-positions.test.js',
+    '**/tests/scheduled-position-scope.test.js',
     '**/tests/demand-lookback.test.js',
     '**/tests/direct-observation-history.test.js',
     '**/tests/demand-http.test.js',

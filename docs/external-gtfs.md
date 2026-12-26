@@ -158,3 +158,30 @@ generación GTFS activa, con SHA y recepción originales verificadas, y caducan
 a los 90 segundos. Una lista vacía reciente solo se considera fiable mediante
 prueba de recepción exacta del proveedor. Datos de otra variante, conflicto,
 error o versión incompatible se descartan.
+
+En las consultas del horario actual sin fecha explícita, cuando una ruta anuncia
+`observations.shapePositions: true`, cada fila de `horarios` puede incluir
+también `shapeId` y `stopId` exactos. Son datos estáticos del mismo
+`trip_id` y `stop_sequence` de esa fila: se derivan de los viajes y tiempos
+de parada ya consultados y de la agrupación física de parada verificada.
+Se omiten si la pertenencia es ambigua, no está configurada o no corresponde
+al horario actual. No cambian el viaje ni certifican qué vehículo realiza la
+expedición.
+
+Estas claves permiten mostrar vehículos independientes de la variante en un
+mapa ya abierto para el horario programado, aunque no haya predicción de
+llegada. Se aplica el mismo contrato de posiciones, límites y caducidad; no se
+convierte el dato de GPS en posición de la expedición seleccionada.
+
+Una respuesta de posiciones por variante puede indicar `state: "retained"`
+o `state: "pending"` junto con `coverage[0].retained: true` y
+`retainedReason` (pendiente, red, HTTP, presupuesto o cola, como
+`pending|network|http|budget|queue`). Solo se acepta esta prueba explícita
+del proveedor si las posiciones pertenecen a la misma ruta, variante y
+generación GTFS, con una recepción original válida y menos de 90 segundos.
+Es una última ubicación conocida, no una medición nueva; puede mostrarse como
+tal sin reiniciar su caducidad. No se conserva una respuesta indisponible
+genérica ni se consulta de nuevo el origen para retener una ubicación. Una
+respuesta vacía exacta confirmada, un conflicto o cambio de generación
+invalida la evidencia anterior. Las respuestas antiguas siguen siendo válidas
+sin este indicador opcional.
