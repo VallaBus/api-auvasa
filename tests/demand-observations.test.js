@@ -56,3 +56,29 @@ test('conflicting duplicate predictions abstain; overlapping cached batches pref
  mode=3;await m.get(context({stops:['stop-a','stop-c']}));expect(m.cached(context()).predictions).toEqual([]);
  time+=91000;expect(m.refresh(fresh).predictions).toEqual([]);
 });
+
+test('actual history persists through pending and failed target refresh without historical public read or extra POST; mismatch clears',async()=>{
+ let time=start,mode='direct';
+ const fetchFn=jest.fn(async()=>mode==='direct'?res(body()):mode==='pending'?res(body({status:'pending',predictions:[]}),202):mode==='mismatch'?res({},409):res({},503));
+ const m=createDemandObservationsManager({fetchFn,now:()=>time});
+ await m.get(context());expect(m.history(context())[0]).toMatchObject({predictionId:'EXT:fixture:variant:opr',receivedAt:eta.receivedAt,ageSeconds:10});
+ time+=6000;mode='pending';const pending=await m.get(context());expect(pending.predictions).toEqual([]);expect(pending.state).toBe('pending');
+ expect(m.history(context())[0].ageSeconds).toBe(16);expect(m.history(context())[0].receivedAt).toBe(eta.receivedAt);expect(m.cached(context()).predictions).toEqual([]);
+ time+=6000;mode='error';await m.get(context());expect(m.history(context())).toHaveLength(1);
+ expect(fetchFn).toHaveBeenCalledTimes(3);
+ time+=6000;mode='mismatch';await m.get(context());expect(m.history(context())).toEqual([]);expect(m.cached(context()).predictions).toEqual([]);
+ await m.get(context());expect(fetchFn).toHaveBeenCalledTimes(4);
+});
+test('accepted direct history cannot be repopulated by older in-flight response after feed invalidation',async()=>{
+ let resolve,valid=true;const fetchFn=jest.fn(()=>new Promise(r=>resolve=r)),m=createDemandObservationsManager({fetchFn,now:()=>start});
+ const promise=m.get(context({valid:()=>valid}));await Promise.resolve();valid=false;m.invalidate(feed.agency_key);resolve(res(body()));
+ expect((await promise).predictions).toEqual([]);expect(m.history(context())).toEqual([]);
+});
+test('producer mismatch invalidates a concurrent API context at the same static epoch and keeps 5s negative cache',async()=>{
+ let time=start,mode='direct';const fetchFn=jest.fn(async()=>mode==='direct'?res(body()):res({},409));const m=createDemandObservationsManager({fetchFn,now:()=>time});
+ const make=()=>{const epoch=m.epoch(feed.agency_key);return context({valid:()=>m.epoch(feed.agency_key)===epoch})};
+ const original=make();await m.get(original);expect(m.history(original)).toHaveLength(1);
+ time+=6000;mode='mismatch';const concurrent=make();await m.get(concurrent);
+ expect(original.valid()).toBe(false);expect(concurrent.valid()).toBe(false);
+ expect(m.history(make())).toEqual([]);await m.get(make());expect(fetchFn).toHaveBeenCalledTimes(2);
+});
