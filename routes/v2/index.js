@@ -12,6 +12,7 @@ const {
   getStopsElementsForTrip,
   getSuspendedStops,
   getTripSequence,
+  getRouteShapeMap,
   getGbfsParadas,
   checkServicesStatus,
 } = require('../../lib/v2');
@@ -405,6 +406,30 @@ routes.get('/geojson/paradas/:tripId', async (req, res) => {
 
   const response = await getStopsElementsForTrip(tripId);
   return res.send(response);
+});
+
+/**
+ * @openapi
+ * /geojson/route/{routeId}/{shapeId}/{stopId}:
+ *   get:
+ *     tags: [GeoJSON]
+ *     summary: Geometría estática exacta de una variante y sus paradas comunes, sin identificar un viaje.
+ *     parameters:
+ *       - {name: routeId, in: path, required: true, schema: {type: string}}
+ *       - {name: shapeId, in: path, required: true, schema: {type: string}}
+ *       - {name: stopId, in: path, required: true, schema: {type: string}}
+ *     responses:
+ *       200: {description: Geometría y paradas en dos FeatureCollection}
+ *       400: {description: Identificador inválido}
+ *       404: {description: No hay geometría estática compatible}
+ */
+routes.get('/geojson/route/:routeId/:shapeId/:stopId', async (req,res) => {
+  const {routeId,shapeId,stopId}=req.params;
+  const {validId}=require('../../lib/gtfs/route-shape-map');
+  if (![routeId,shapeId,stopId].every(validId)) return res.status(400).json({error:'Identificadores inválidos'});
+  const data=await getRouteShapeMap(routeId,shapeId,stopId);
+  res.set('Cache-Control','no-store');
+  return data?res.json(data):res.status(404).json({error:'No existe geometría compatible'});
 });
 
 /**

@@ -16,6 +16,7 @@ module.exports = {
     '**/tests/dormant-connector.test.js',
     '**/tests/stop-predictions.test.js',
     '**/tests/route-position-response.test.js',
+    '**/tests/route-shape-map.test.js',
     '**/tests/static-import-staging.test.js',
     '**/tests/generation-memo.test.js',
     '**/tests/realtime-snapshot.test.js',

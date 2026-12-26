@@ -8,6 +8,7 @@ jest.mock('../lib/v2', () => ({
   getShapesForTrip: jest.fn(),
   getStopsElementsForTrip: jest.fn(),
   getTripSequence: jest.fn(),
+  getRouteShapeMap: jest.fn(),
 }));
 
 const handlers = require('../lib/v2');
@@ -41,4 +42,15 @@ test('canonical stop and route IDs are accepted without losing the namespace',as
   await request(app).get(`/v2/parada/${encodeURIComponent(stop)}/${encodeURIComponent(route)}/20261224`).expect(200);
   expect(handlers.getParada).toHaveBeenCalledWith(stop,route,'20261224');
   await request(app).get(`/v2/parada/VA:1/invalid%20route`).expect(400);
+});
+
+test('exact shape map adds only route+shape+stop contract and disables HTTP stale caching',async()=>{
+  handlers.getRouteShapeMap.mockResolvedValueOnce({routeId:'R',shapeId:'SH',stopId:'S',shapes:{type:'FeatureCollection',features:[]},stops:{type:'FeatureCollection',features:[]}});
+  const response=await request(app).get('/v2/geojson/route/R/SH/S').expect(200);
+  expect(response.headers['cache-control']).toBe('no-store');
+  expect(handlers.getRouteShapeMap).toHaveBeenLastCalledWith('R','SH','S');
+  handlers.getRouteShapeMap.mockResolvedValueOnce(null);
+  await request(app).get('/v2/geojson/route/R/SH/unknown').expect(404);
+  await request(app).get('/v2/geojson/route/R/SH/invalid%20stop').expect(400);
+  expect(handlers.getRouteShapeMap).toHaveBeenCalledTimes(2);
 });
