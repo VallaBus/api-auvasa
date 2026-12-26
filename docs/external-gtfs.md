@@ -93,9 +93,14 @@ Requiere que el productor soporte lecturas selectivas `cacheOnly: true` con
 admisión `auxiliary`. Se consultan hasta ocho paradas anteriores de la variante
 solo en la caché del productor; como máximo se admite una consulta auxiliar
 nueva por petición explícita, con deduplicación y pausa de 120 segundos por
-parada y por línea. Un límite local conservador de 50 admisiones al día no sustituye al
-límite físico persistente del productor, que debe configurarse por separado
-dentro de su presupuesto total. Nunca se amplía el presupuesto ni se efectúan
+parada y por línea. Un límite local conservador de 50 admisiones al día se mantiene en el modo
+predeterminado (`demandLookbackBudget: "daily"`). Si el productor ofrece un
+presupuesto de tasa persistente, declarar expresamente
+`demandLookbackBudget: "rate"` junto con `demandLookback: true`: en ese modo
+no se aplica el límite diario local y prevalecen los límites físicos por
+minuto/hora del productor, incluidos los de admisiones auxiliares. La pausa por
+parada y por línea, las comprobaciones de datos y la deduplicación son idénticas
+en ambos modos. Nunca se amplía el presupuesto ni se efectúan
 consultas programadas a raíz de esta función. Una respuesta pendiente,
 inválida, bloqueada o ambigua no autoriza una consulta auxiliar.
 

@@ -142,3 +142,39 @@ test('read-only generation guard denies prior auxiliary revision after same SHA 
  time+=1000;const again=l.observeGeneration(ctx,'g',time);
  expect(l.isCurrentGeneration(ctx,'g',a)).toBe(false);expect(l.isCurrentGeneration(ctx,'g',again)).toBe(true);
 });
+test('explicit rate mode passes daily admission ceiling but preserves route/raw cooldown and no retry on rate rejection',async()=>{
+ let time=start;const l=createDemandLookback({now:()=>time,maxAdmissions:1}), rateCtx={...ctx,feed:{...feed,demandLookbackBudget:'rate'}},calls=[];
+ const get=async c=>{
+   calls.push(c);const stop=c.stops[0],isTarget=stop==='T'||stop==='T2';
+   if(c.scope.auxiliary)return {}; // rejected producer 429 or unavailable: no retry
+   const proof={stopId:'EXT:x:'+stop,shapeId:'EXT:x:'+c.scope.shapeId,status:isTarget?'fetched_no_eta':'unavailable',receivedAt:new Date(time).toISOString(),reason:'cache_miss'};
+   return {generationId:'g',proof,proofs:[proof],predictions:[]};
+ };
+ const act=()=>l.observeGeneration(rateCtx,'g',time);
+ let rev=act();await l.resolve(rateCtx,item,rawResult,get,()=>true,rev);
+ const other={target:'EXT:x:T2',shapeId:'EXT:x:H2',source:'EXT:x:S2'};
+ time+=6000;rev=act();await l.resolve(rateCtx,other,{...rawResult,availableStopIds:['T2']},get,()=>true,rev);
+ expect(calls.filter(c=>c.scope.auxiliary)).toHaveLength(1);
+ time+=115000;rev=act();await l.resolve(rateCtx,other,{...rawResult,availableStopIds:['T2']},get,()=>true,rev);
+ expect(calls.filter(c=>c.scope.auxiliary)).toHaveLength(2); // same day, beyond local fixed daily ceiling
+ time+=6000;rev=act();await l.resolve(rateCtx,other,{...rawResult,availableStopIds:['T2']},get,()=>true,rev);
+ expect(calls.filter(c=>c.scope.auxiliary)).toHaveLength(2);
+});
+test('rate budget opt-in exact, absent mode retains daily default, invalid mode disables lookback safely',()=>{
+ const make=(mode,lookback=true)=>externalAgencies(JSON.stringify({x:{staticUrl:'http://x/s',demandUrl:'http://x/d',demandLookback:lookback,...(mode===undefined?{}:{demandLookbackBudget:mode})}}),()=>{})[0];
+ expect(make(undefined)).toMatchObject({demandLookback:true});
+ expect(make(undefined).demandLookbackBudget).toBeUndefined();
+ expect(make('daily').demandLookbackBudget).toBeUndefined();
+ expect(make('rate')).toMatchObject({demandLookback:true,demandLookbackBudget:'rate'});
+ expect(make('rate',false).demandLookbackBudget).toBeUndefined();
+ expect(make('unrecognized').demandLookback).toBeUndefined();
+ expect(make(true).demandLookback).toBeUndefined();
+});
+test('producer rate-limit proof reason is never treated as cache miss or positive no ETA',async()=>{
+ const l=createDemandLookback({now:()=>start}),rateCtx={...ctx,feed:{...feed,demandLookbackBudget:'rate'}},revision=l.observeGeneration(rateCtx,'g',start);
+ for(const reason of ['origin_rate_limit','origin_minute_limit','origin_hour_limit','origin_auxiliary_rate_limited','origin_auxiliary_minute_limit']){
+   const get=jest.fn(async c=>c.stops[0]==='T'?result('fetched_no_eta'):{generationId:'g',proofs:[{stopId:item.source,shapeId:item.shapeId,status:'unavailable',reason}],predictions:[]});
+   await l.resolve(rateCtx,item,rawResult,get,()=>true,revision);
+   expect(get).toHaveBeenCalledTimes(2);expect(get.mock.calls.every(([c])=>c.scope.cacheOnly)).toBe(true);
+ }
+});
