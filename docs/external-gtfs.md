@@ -78,6 +78,27 @@ productor, y no utiliza observaciones de una generación distinta. Un productor
 con una generación más reciente puede rechazar la solicitud sin consultar el
 origen. No se registra el URL privado ni su configuración en Git.
 
+Las predicciones independientes conservadas tras una actualización sin datos
+pueden incluir `predictionType: "retained"`; las calculadas a partir de una
+parada anterior verificada incluyen `predictionType: "propagated"` y
+`sourceStopId`. Ambas son estimaciones, no observaciones nuevas, y conservan la
+recepción original y el límite de antigüedad de 90 segundos; nunca identifican
+un viaje o vehículo.
+
+El indicador opcional del feed `demandLookback: true` (desactivado por defecto)
+habilita la búsqueda acotada de una observación anterior cuando una parada
+consultada no tiene un ETA utilizable ni datos anteriores en la caché local.
+Requiere que el productor soporte lecturas selectivas `cacheOnly: true` con
+`shapeIds` y pruebas de observación `fetched_no_eta`, además de la clase de
+admisión `auxiliary`. Se consultan hasta ocho paradas anteriores de la variante
+solo en la caché del productor; como máximo se admite una consulta auxiliar
+nueva por petición explícita, con deduplicación y pausa de 120 segundos por
+parada. Un límite local conservador de 50 admisiones al día no sustituye al
+límite físico persistente del productor, que debe configurarse por separado
+dentro de su presupuesto total. Nunca se amplía el presupuesto ni se efectúan
+consultas programadas a raíz de esta función. Una respuesta pendiente,
+inválida, bloqueada o ambigua no autoriza una consulta auxiliar.
+
 ## Municipios de paradas (metadatos opcionales)
 
 Un feed puede declarar un stopMetadataUrl HTTP(S) privado. Se consulta una

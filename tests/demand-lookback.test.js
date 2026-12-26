@@ -1,0 +1,93 @@
+const {createDemandLookback}=require('../lib/gtfs/demand-lookback');
+const {chooseLookbackCandidate}=require('../lib/gtfs/propagated-eta');
+const {createDemandObservationsManager}=require('../lib/gtfs/demand-observations');
+const {externalAgencies}=require('../lib/gtfs/external-config');
+const start=Date.parse('2026-12-26T09:00:00Z'),feed={agency_key:'External:x',prefix:'EXT:x:',demandUrl:'http://local.invalid/interest',demandLookback:true};
+const ctx={feed,digest:'a'.repeat(64),route:'R',kind:'stop-predictions',stops:['T'],valid:()=>true};
+const item={target:'EXT:x:T',shapeId:'EXT:x:H',source:'EXT:x:S'};
+const rawResult={generationId:'g',availableStopIds:['T']},receipt=new Date(start).toISOString();
+const source={routeId:'EXT:x:R',shapeId:item.shapeId,stopId:item.source,predictionId:'p',receivedAt:receipt,ageSeconds:0,arrivalTime:new Date(start+180000).toISOString()};
+const result=(status,which='target',rows=[],reason)=>{const proof={status,stopId:item[which==='target'?'target':'source'],shapeId:item.shapeId,receivedAt:receipt,...(reason?{reason}:{})};return {generationId:'g',proof,proofs:[proof],predictions:rows};};
+test('100 callers coalesce one actual auxiliary admission, then cacheOnly on real request only; fresh source immutable',async()=>{
+ let time=start,calls=[],done=false;
+ const l=createDemandLookback({now:()=>time});
+ const mock=async c=>{calls.push(c);if(c.stops[0]==='T')return result('fetched_no_eta');if(c.scope.auxiliary)return result('pending','source');return done?result('fresh','source',[source]):result('unavailable','source',[],'cache_miss');};
+ await Promise.all(Array.from({length:100},()=>l.resolve(ctx,item,rawResult,mock)));
+ expect(calls.filter(c=>c.scope.auxiliary)).toHaveLength(1);
+ expect(l.sources(ctx)).toEqual([]);
+ time+=6000;done=true;
+ await l.resolve(ctx,item,{},mock);
+ expect(calls.filter(c=>c.stops[0]==='S'&&c.scope.cacheOnly).length).toBeGreaterThanOrEqual(2);
+ expect(l.sources(ctx)[0]).toMatchObject({receivedAt:receipt,ageSeconds:6});
+ const before=calls.length;time+=10000;await l.resolve(ctx,item,{},mock);expect(calls).toHaveLength(before);
+ time=start+91000;expect(l.sources(ctx)).toEqual([]);
+});
+test('never admit after pending/error/unknown/invalid receipt, disabled flag, no positive normal available, or target recovered',async()=>{
+ for(const bad of ['pending','unavailable','inactive','fresh']){
+  const l=createDemandLookback({now:()=>start}),mock=jest.fn(async()=>result(bad));
+  await l.resolve(ctx,item,rawResult,mock);expect(mock).toHaveBeenCalledTimes(1);expect(mock.mock.calls[0][0].scope.cacheOnly).toBe(true);
+ }
+ const l=createDemandLookback({now:()=>start}),mock=jest.fn(async()=>result('fetched_no_eta'));
+ await l.resolve({...ctx,feed:{...feed,demandLookback:false}},item,rawResult,mock);
+ await l.resolve(ctx,item,{},mock);await l.resolve(ctx,item,rawResult,mock,()=>false);
+ expect(mock).not.toHaveBeenCalled();
+ let still=true;const bad=jest.fn(async()=>{still=false;return result('fetched_no_eta')});
+ await l.resolve(ctx,item,rawResult,bad,()=>still);expect(bad).toHaveBeenCalledTimes(1);
+});
+test('raw predecessor dedup cross-route, local admission cap, cooldown and invalidation',async()=>{
+ let time=start;const l=createDemandLookback({now:()=>time,maxAdmissions:1}),mock=jest.fn(async c=>c.scope.auxiliary?result('pending','source'):c.stops[0]==='T'?result('fetched_no_eta'):result('unavailable','source',[],'cache_miss'));
+ await l.resolve(ctx,item,rawResult,mock);await l.resolve({...ctx,route:'OTHER'},item,rawResult,mock);
+ expect(mock.mock.calls.filter(([c])=>c.scope.auxiliary)).toHaveLength(1);
+ time+=121000;await l.resolve(ctx,item,rawResult,mock);expect(mock.mock.calls.filter(([c])=>c.scope.auxiliary)).toHaveLength(1);
+ l.invalidate(feed.agency_key);expect(l.sources(ctx)).toEqual([]);
+});
+test('selector may choose any earlier verified stop; near service / unique active variant and physical sequence required',()=>{
+ const trip=(stops)=>({serviceId:'d',destination:'Town',stops:stops.map(([id,seconds,lat=41,lon=-4],sequence)=>({id,seconds,sequence,lat,lon}))});
+ const idx=new Map([[item.shapeId,new Map([['a',trip([['EXT:x:A',36000],['EXT:x:S',36060],['EXT:x:T',36120]])],['b',trip([['EXT:x:A',36600],['EXT:x:S',36660],['EXT:x:T',36720]])]])]]);
+ const params={index:idx,targets:[item.target],activeToday:new Set(['d']),activeYesterday:new Set(),wallSeconds:36000};
+ expect(chooseLookbackCandidate(params)).toMatchObject({...item,duration:60});
+ expect(chooseLookbackCandidate({...params,wallSeconds:10000})).toBeNull();
+ const other=new Map(idx);other.set('EXT:x:OTHER',new Map([['other',trip([['EXT:x:A',36000],['EXT:x:T',36120]])]]));
+ expect(chooseLookbackCandidate({...params,index:other})).toBeNull();
+ const farther=new Map([[item.shapeId,new Map([['a',trip([['EXT:x:A',36000],['EXT:x:S',36060],['EXT:x:T',36120]])],['b',trip([['EXT:x:A',36600],['EXT:x:B',36660],['EXT:x:T',36720]])]])]]);
+ expect(chooseLookbackCandidate({...params,index:farther})).toMatchObject({source:'EXT:x:A',duration:120});
+});
+test('scoped proof exact wire, never affects normal history/old cache; positive available only precise normal arrays',async()=>{
+ const body={version:1,kind:'stop-predictions',routeId:'R',generationId:'g',staticSha256:ctx.digest,status:'fresh',
+ coverage:{requestedStopIds:['T'],availableStopIds:['T'],pendingStopIds:[],unavailableStopIds:[],partial:false},predictions:[]};
+ let mode='normal';
+ const fetchFn=jest.fn(async(_url,opt)=>{
+  const req=JSON.parse(opt.body);
+  if(mode==='normal')return new Response(JSON.stringify(body));
+  if(mode==='badproof')return new Response(JSON.stringify({...body,cacheOnly:true,observations:[{stopId:'T',shapeId:'wrong',status:'fetched_no_eta',receivedAt:receipt}]}));
+  if(mode==='goodproof')return new Response(JSON.stringify({...body,cacheOnly:true,observations:[{stopId:'T',shapeId:'H',status:'fetched_no_eta',receivedAt:receipt}]}));
+  return new Response(JSON.stringify({...body,observations:[{stopId:'S',shapeId:'H',status:'fresh',receivedAt:receipt}],predictions:[{...source,routeId:'R',shapeId:'H',stopId:'S'}]}));
+ });
+ const m=createDemandObservationsManager({fetchFn,now:()=>start,cacheMs:0});
+ expect((await m.get(ctx)).availableStopIds).toEqual(['T']);const proofCtx={...ctx,scope:{shapeId:'H',cacheOnly:true}};
+ mode='badproof';expect((await m.get(proofCtx)).proof).toBeUndefined();
+ mode='goodproof';expect((await m.get(proofCtx)).proof.status).toBe('fetched_no_eta');
+ mode='aux';expect((await m.get({...ctx,stops:['S'],scope:{shapeId:'H',auxiliary:true}})).predictions).toHaveLength(1);
+ expect(m.history(ctx)).toEqual([]);expect(m.cached(ctx).predictions).toEqual([]);
+ expect(JSON.parse(fetchFn.mock.calls[3][1].body)).toMatchObject({shapeIds:['H'],stopIds:['S'],admissionClass:'auxiliary'});
+ const disabled=externalAgencies(JSON.stringify({x:{staticUrl:'http://x/s',demandUrl:'http://x/d'}}));
+ expect(disabled[0].demandLookback).toBeUndefined();
+ expect(externalAgencies(JSON.stringify({x:{staticUrl:'http://x/s',demandUrl:'http://x/d',demandLookback:true}}))[0].demandLookback).toBe(true);
+});
+
+test('already materialized farther preceding source from bounded cacheOnly batch prevents any auxiliary admission',async()=>{
+ const l=createDemandLookback({now:()=>start}),far={...source,stopId:'EXT:x:A'},given={...item,earlier:[item.source,'EXT:x:A']};
+ const calls=[];const get=async c=>{calls.push(c);if(c.stops[0]==='T')return result('fetched_no_eta');return {generationId:'g',proofs:[{stopId:item.source,shapeId:item.shapeId,status:'unavailable',reason:'cache_miss'},{stopId:'EXT:x:A',shapeId:item.shapeId,status:'fresh',receivedAt:receipt}],predictions:[far]};};
+ await l.resolve(ctx,given,rawResult,get);expect(calls).toHaveLength(2);expect(calls.every(c=>c.scope.cacheOnly)).toBe(true);expect(l.sources(ctx)[0].stopId).toBe('EXT:x:A');
+});
+test('failed predecessor batch and explicit source_error never permit auxiliary admission',async()=>{
+ for(const read of [{},{generationId:'g',proofs:[{stopId:item.source,shapeId:item.shapeId,status:'unavailable',reason:'source_error'}],predictions:[]}]){
+  const l=createDemandLookback({now:()=>start});const get=jest.fn(async c=>c.stops[0]==='T'?result('fetched_no_eta'):read);
+  await l.resolve(ctx,item,rawResult,get);expect(get).toHaveBeenCalledTimes(2);expect(get.mock.calls.every(([c])=>c.scope.cacheOnly)).toBe(true);
+ }
+});
+
+test('producer generation changes between target proof and prior batch: no auxiliary',async()=>{
+ const l=createDemandLookback({now:()=>start}),get=jest.fn(async c=>c.stops[0]==='T'?result('fetched_no_eta'):{...result('unavailable','source',[],'cache_miss'),generationId:'other'});
+ await l.resolve(ctx,item,rawResult,get);expect(get).toHaveBeenCalledTimes(2);expect(get.mock.calls.every(([c])=>c.scope.cacheOnly)).toBe(true);
+});

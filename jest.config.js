@@ -11,6 +11,7 @@ module.exports = {
     '**/tests/observations.test.js',
     '**/tests/stop-metadata.test.js',
     '**/tests/demand-observations.test.js',
+    '**/tests/demand-lookback.test.js',
     '**/tests/direct-observation-history.test.js',
     '**/tests/demand-http.test.js',
     '**/tests/prediction-destination.test.js',
