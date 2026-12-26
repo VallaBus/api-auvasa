@@ -20,6 +20,7 @@ const { getAllCacheKeys } = require('../../lib/utils');
 const observationConfig=require('../../lib/gtfs/config');
 const configuredObservation=key=>observationConfig.agencies.some(a=>a.agency_key.startsWith('External:') && (a[key]||a.demandUrl));
 const {parseStopIds}=require('../../lib/gtfs/demand-observations');
+const {parseShapeId}=require('../../lib/gtfs/shape-positions');
 
 const apicache = require('apicache');
 const cache = apicache.middleware;
@@ -344,6 +345,13 @@ routes.get('/linePositions/:routeId', async (req, res,next) => {
   if (validation.error) return res.status(400).send(validation.error.details[0].message);
   const query=req.query.demand;
   if(query!==undefined&&query!=='1')return res.status(400).json({error:'Solicitud de observaciones inválida'});
+  const requestedShape=req.query.shapeId;
+  if(requestedShape!==undefined){
+    const shapeId=parseShapeId(requestedShape);
+    if(!shapeId||!observationConfig.agencies.some(a=>a.demandShapePositions===true&&a.demandUrl))return res.status(400).json({error:'Variante no válida para posiciones'});
+    const response=await getBusPositionsForRoute(routeId,query==='1',shapeId);
+    return response?.invalidDemand?res.status(400).json(response):res.json(response);
+  }
   const response = await (query==='1'?getBusPositionsForRoute(routeId,true):getBusPositionsForRoute(routeId));
   return response?.invalidDemand?res.status(400).json(response):res.json(response);
 });

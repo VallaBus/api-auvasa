@@ -124,3 +124,37 @@ El listado existente /v2/paradas puede incluir parada.municipio cuando existe
 un nombre verificado y no ambiguo para el identificador de parada o su grupo
 de equivalencias explícitamente validado. El nombre original y los
 identificadores no cambian. Las consultas de usuario no descargan metadatos.
+
+### Posiciones GPS independientes por variante (opcional)
+
+Si el proveedor privado de `demandUrl` admite lecturas de posiciones exactas por
+variante (incluido `cacheOnly:true`), puede habilitarse explícitamente
+`demandShapePositions: true` en la configuración de ese feed. El flag es
+opt-in; no activa un recolector periódico ni modifica las consultas de líneas
+urbanas o del GTFS estático. No habilitarlo contra un proveedor que no respete
+el contrato de lectura sin tráfico de origen.
+
+Una fila actual del horario anuncia `observations.shapePositions: true` cuando
+la capacidad está disponible. Con el `lineaId` y `shapeId` opacos y exactos,
+el cliente puede llamar:
+
+- `GET /v2/linePositions/:routeId?shapeId=:shapeId&demand=1`: interés explícito
+  por esa única variante, compartido por todos los clientes. Como máximo se
+  admite un interés normal por feed/ruta/variante cada 60 segundos en el
+  proceso; el proveedor sigue aplicando su límite físico compartido. El
+  resultado puede ser pendiente.
+- `GET /v2/linePositions/:routeId?shapeId=:shapeId`: lectura pura del material
+  ya disponible, sin interés de origen. Se comparte un caché de 5 segundos.
+  Una comprobación posterior (p. ej. 5,5 segundos tras un pendiente) no
+  genera una nueva consulta de origen.
+
+Solo con el parámetro nuevo se devuelve `{version:1,state,positions,coverage}`,
+donde `state` es `fresh`, `pending` o `unavailable`. Cada posición incluye
+`lineaId`, `shapeId`, `vehicleId`, coordenadas, `receivedAt`, `ageSeconds` y
+`tripId:null`/`timestamp:null`: no se afirma la identidad de una expedición
+ni la hora exacta de medición. La respuesta antigua sin `shapeId` sigue siendo
+un array. Las posiciones solo se aceptan para la variante de esa ruta en la
+generación GTFS activa, con SHA y recepción originales verificadas, y caducan
+a los 90 segundos. Una lista vacía reciente solo se considera fiable mediante
+prueba de recepción exacta del proveedor. Datos de otra variante, conflicto,
+error o versión incompatible se descartan.
