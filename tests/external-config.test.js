@@ -45,3 +45,10 @@ test('route replacements require exact source, namespace-safe IDs and explicit s
   expect(result.map(a=>a.agency_key)).toEqual(['External:valid','External:plain']);
   expect(result[0].replacesRoutes).toEqual([valid]);
 });
+
+test('standard elapsed GTFS time is generic explicit opt-in, legacy defaults stay unchanged',()=>{
+  const warn=jest.fn();const staticUrl='https://example.org/feed.zip';
+  const feeds=externalAgencies(JSON.stringify({standard:{staticUrl,scheduleTimeBasis:'gtfs'},legacy:{staticUrl},explicitLegacy:{staticUrl,scheduleTimeBasis:'legacy-wall-clock'},invalid:{staticUrl,scheduleTimeBasis:'bad'}}),warn);
+  expect(feeds.map(a=>a.scheduleTimeBasis)).toEqual(['gtfs',undefined,undefined,undefined]);
+  expect(warn).toHaveBeenCalled();
+});

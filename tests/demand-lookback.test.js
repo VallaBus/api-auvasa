@@ -178,3 +178,23 @@ test('producer rate-limit proof reason is never treated as cache miss or positiv
    expect(get).toHaveBeenCalledTimes(2);expect(get.mock.calls.every(([c])=>c.scope.cacheOnly)).toBe(true);
  }
 });
+
+test('standard lookback uses each service anchor across spring/fall folds and prior day, without relaxing bounds',()=>{
+ const {elapsedServiceSeconds}=require('../lib/gtfs/service-time');
+ const indexFor=(seconds)=>new Map([[item.shapeId,new Map([['trip',{serviceId:'d',destination:'Town',stops:[
+   {id:item.source,seconds:seconds-120,sequence:1,lat:41,lon:-4},
+   {id:item.target,seconds,sequence:2,lat:41,lon:-4},
+ ]}]])]]);
+ const check=(now,today,yesterday,wallSeconds,target,prior=false)=>{
+   const params={index:indexFor(target),targets:[item.target],activeToday:new Set(prior?[]:['d']),activeYesterday:new Set(prior?['d']:[]),wallSeconds};
+   expect(chooseLookbackCandidate(params)).toBeNull();
+   const elapsedSeconds={today:elapsedServiceSeconds(Date.parse(now),today),yesterday:elapsedServiceSeconds(Date.parse(now),yesterday)};
+   expect(chooseLookbackCandidate({...params,elapsedSeconds})).toMatchObject({source:item.source,duration:120});
+   expect(chooseLookbackCandidate({...params,elapsedSeconds:{today:null,yesterday:elapsedSeconds.yesterday}})).toBeNull();
+ };
+ check('2027-03-28T00:50:00Z','20270328','20270327',6600,11400);
+ check('2027-10-31T00:50:00Z','20271031','20271030',10200,7800);
+ check('2027-10-31T01:10:00Z','20271031','20271030',7800,98400,true);
+ const ordinary={index:indexFor(36120),targets:[item.target],activeToday:new Set(['d']),activeYesterday:new Set(),wallSeconds:36000};
+ expect(chooseLookbackCandidate({...ordinary,elapsedSeconds:{today:36000,yesterday:122400}})).toEqual(chooseLookbackCandidate(ordinary));
+});

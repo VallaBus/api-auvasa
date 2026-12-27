@@ -185,3 +185,9 @@ genérica ni se consulta de nuevo el origen para retener una ubicación. Una
 respuesta vacía exacta confirmada, un conflicto o cambio de generación
 invalida la evidencia anterior. Las respuestas antiguas siguen siendo válidas
 sin este indicador opcional.
+
+### Reloj del día de servicio
+
+Para un feed que codifica las horas según GTFS (duración transcurrida desde el mediodía local menos 12 horas), configure opcionalmente `scheduleTimeBasis: "gtfs"` dentro de su entrada en `EXTERNAL_GTFS_FEEDS`. No active esta opción para un proveedor que todavía exporte horas de reloj civil durante los cambios de hora. Sin la opción se conserva el comportamiento anterior; no modifica los ficheros ni las fuentes urbanas o heredadas.
+
+En las respuestas programadas de un feed con esta opción, `llegada` conserva la duración GTFS original, `fechaHoraLlegada` representa el instante real con el desplazamiento UTC de Madrid y `serviceDate` (YYYYMMDD) identifica el día de calendario GTFS consultado. El parámetro de fecha sigue seleccionando un día de servicio, no un rango civil: para viajes de madrugada consulte el día precedente cuando proceda. Los cálculos de tiempo restante y desfase afectados usan instantes absolutos. La secuencia de un viaje sin fecha explícita solo ancla su horario al calendario si hay una única fecha activa demostrable, sin interpretar sufijos de IDs.

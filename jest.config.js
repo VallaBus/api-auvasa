@@ -26,6 +26,7 @@ module.exports = {
     '**/tests/generation-memo.test.js',
     '**/tests/realtime-snapshot.test.js',
     '**/tests/external-config.test.js',
+    '**/tests/service-time.test.js',
     '**/tests/external-http.test.js',
     '**/tests/route-colors.test.js',
     '**/tests/migration-aliases.test.js',
