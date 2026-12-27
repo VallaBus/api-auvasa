@@ -4,6 +4,7 @@ const {
   isAmbiguousTripId,
   getParada,
   getParadas,
+  getLineas,
   getAlerts,
   getBusPosition,
   getBusPositionsForRoute,
@@ -287,6 +288,36 @@ routes.get('/paradas/suprimidas', async (req, res) => {
 routes.get('/paradas', async (req, res) => {
   const response = await getParadas();
   return res.json(response);
+});
+
+/**
+ * @openapi
+ * /lineas:
+ *   get:
+ *     tags:
+ *       - Lineas
+ *     summary: Catálogo estático de líneas por identificador, sin consultas en tiempo real
+ *     responses:
+ *       200:
+ *         description: Lista de líneas; el código público puede repetirse
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 $ref: '#/components/schemas/LineaCatalogo'
+ *       503:
+ *         description: Datos estáticos no disponibles o en actualización
+ */
+routes.get('/lineas', async (req, res, next) => {
+  try {
+    return res.set('Cache-Control', 'no-store').json(await getLineas());
+  } catch (error) {
+    if (['GTFS database unavailable', 'GTFS static data is being replaced', 'GTFS static data changed during request'].includes(error.message)) {
+      return res.set('Cache-Control', 'no-store').status(503).json({error:'Datos GTFS no disponibles'});
+    }
+    return next(error);
+  }
 });
 
 /**

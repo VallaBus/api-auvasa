@@ -29,6 +29,7 @@ module.exports = {
     '**/tests/service-time.test.js',
     '**/tests/external-http.test.js',
     '**/tests/route-colors.test.js',
+    '**/tests/route-catalogue.test.js',
     '**/tests/migration-aliases.test.js',
     '**/tests/trip-id-routes.test.js',
     '**/tests/demand.test.js',

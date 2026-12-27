@@ -37,6 +37,14 @@ npm start
 
 La aplicación estará disponible en `http://localhost:3000`.
 
+#### Catálogo estático de líneas
+
+`GET /v2/lineas` devuelve una lista de líneas por su identificador exacto (`lineaId`), con código visible (`linea`), código público (`codigoPublico`), nombre, operador, colores y, cuando existen, alias de compatibilidad. Un código público puede repetirse, por lo que se debe usar `lineaId` como clave. No consulta el origen ni el tiempo real; si los datos estáticos no están disponibles responde 503.
+
+```bash
+curl -X GET http://localhost:3000/v2/lineas
+```
+
 #### Consulta de una línea en una parada
 
 Información de una línea en una parada.

@@ -11,7 +11,10 @@ const app = express();
 // Static generations must be reconciled before serving schedules after expiry.
 const {isStaticReady} = require('./lib/gtfs/external-import');
 app.use((req,res,next) => {
-  if (!isStaticReady()) return res.status(503).json({error:'GTFS static unavailable'});
+  if (!isStaticReady()) {
+    if (/^\/(?:v2\/)?lineas\/?$/i.test(req.path)) res.set('Cache-Control', 'no-store');
+    return res.status(503).json({error:'GTFS static unavailable'});
+  }
   next();
 });
 // Configuraciones

@@ -274,3 +274,23 @@
  *           type: string
  *           format: geojson
  */
+
+/**
+ * @openapi
+ * components:
+ *   schemas:
+ *     LineaCatalogo:
+ *       type: object
+ *       required: [lineaId, linea, codigoPublico, operador, nombreLinea, colorLinea, colorTexto]
+ *       properties:
+ *         lineaId: {type: string, description: Identificador exacto de la línea}
+ *         linea: {type: string, description: Código visible compatible}
+ *         codigoPublico: {type: string, nullable: true, description: Código público GTFS}
+ *         aliasesLinea:
+ *           type: array
+ *           items: {type: string}
+ *         operador: {type: string, nullable: true, description: Identificador GTFS del operador}
+ *         nombreLinea: {type: string}
+ *         colorLinea: {type: string, nullable: true, example: '#188B6F'}
+ *         colorTexto: {type: string, nullable: true, example: '#FFFFFF'}
+ */
