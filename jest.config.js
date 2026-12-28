@@ -8,6 +8,7 @@ module.exports = {
   ],
   testMatch: [
     '**/tests/static-cache.test.js',
+    '**/tests/history-capture.test.js',
     '**/tests/circular-hint.test.js',
     '**/tests/observations.test.js',
     '**/tests/stop-metadata.test.js',

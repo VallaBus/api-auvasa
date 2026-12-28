@@ -106,6 +106,20 @@ Resultado:
 
 La aplicación se actualiza automáticamente con los datos estáticos y en tiempo real de GTFS si están disponibles. Los tiempos de actualización se pueden definir en el archivo ``.env``.
 
+## Captura histórica opcional
+
+La API puede guardar lotes privados de horarios y estimaciones originales del GTFS-Realtime urbano de AUVASA para analizarlos con [API Stats](https://github.com/VallaBus/api-stats). Está **desactivada por defecto**, no añade peticiones al operador y no modifica las respuestas de la API. Las estimaciones no son pasos de autobús confirmados.
+
+Para activarla, crea un directorio privado y persistente, escribible por la API y el recolector de API Stats, y configura en `.env`:
+
+```dotenv
+HISTORY_CAPTURE_ENABLED=true
+HISTORY_CAPTURE_SPOOL=/ruta/privada/spool
+HISTORY_CAPTURE_MAX_BYTES=268435456
+```
+
+En Docker, construye una imagen local desde una revisión que incluya esta función (`docker build -t api-auvasa:local .`) y configura tu Compose para usarla; no presupongas que una imagen publicada anteriormente ya la contiene. Comparte el directorio mediante un volumen de lectura y escritura (por ejemplo, `./history-spool:/data/history-spool`), configura `HISTORY_CAPTURE_SPOOL=/data/history-spool` y asegúrate de que el usuario del contenedor tiene permisos de escritura. El límite de 256 MiB y el límite de archivos pendientes protegen el almacenamiento; si se alcanzan, la API continúa funcionando y la captura histórica puede quedar incompleta. No publiques los lotes ni sus identificadores de vehículo: API Stats genera informes agregados y documenta cómo recogerlos y analizarlos.
+
 ## Documentación de la API
 
 Puedes consultar todos los endpoints y parámetros del API accediendo a la documentación en:
