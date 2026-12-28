@@ -317,3 +317,7 @@ Este proyecto está licenciado bajo la [AGPL v3](LICENSE.md), los datos GTFS son
 - ECSA - Elaboración propia por VallaBus - [AGPL v3](LICENSE.md)
 - La Regional - Elaboración propia por VallaBus - [AGPL v3](LICENSE.md)
 - LineCar - Elaboración propia por VallaBus - [AGPL v3](LICENSE.md)
+
+### Destino de una expedición
+
+En los horarios, `destino` contiene el destino GTFS (`stop_headsign` si existe, en su defecto `trip_headsign`). El campo opcional `viaMunicipio` señala un municipio intermedio aún por recorrer cuando la secuencia completa de la expedición y los municipios verificados permiten demostrarlo; no es un destino oficial, no aparece en observaciones en tiempo real sin viaje identificado y su ausencia no significa que el recorrido no pase por otros municipios.
